@@ -54,7 +54,45 @@ def _linked_sticker():
             footprint(), _gen_fx(12, blend=1, level=.65, softness=.1)])]
 
 
+def _damage(hole):
+    anchor = Effect("mask_anchor",params={"name":"Hole" if hole else "Paint damage"})
+    def reference():
+        return Effect("anchor",params={"source_pid":anchor.pid,"source":anchor.params["name"]})
+    def rim(radius):
+        rows=[reference(),Effect("highpass",params={"radius":radius})]
+        if hole:rows.append(Effect("invert"))
+        rows.append(Effect("levels",params={"in_lo":.5}))
+        if hole:rows.append(Effect("distort",params={"strength":2.}))
+        return rows
+    height=[False,False,False,True,False,False,False]
+    if not hole:
+        return [fill("Steel","Steel"),
+                fill("Steel Painted Stained","Blue Paint",mask_effects=[
+                    _gen_fx(12),Effect("invert"),Effect("paint",blend=8),anchor]),
+                fill("Paint Edges","Steel",height=.53,enabled=height,mask_effects=rim(4.))]
+    return [fill("Hole","Steel",opac=0.,enabled=[False]*6+[True],
+                 mask_effects=[Effect("paint"),anchor]),
+            fill("Hole Rust","Rust",enabled=[True,True]+[False]*5,mask_effects=rim(12.)),
+            fill("Hole Metal Edge","Aluminium",enabled=[True]*3+[False]*4,mask_effects=rim(4.)),
+            fill("Hole Dent","Steel",height=.45,enabled=height,mask_effects=[
+                reference(),Effect("distort",params={"strength":2.}),Effect("blur")])]
+
+
 SMART_MATERIALS = {
+    "Brushed Metal": lambda: [fill("Steel","Steel"),fill("Grain","Aluminium",rough=.44,
+                             mask_effects=[Effect("scratches",params={"count":128.,"scale":4.})])],
+    "Polished Metal": lambda: [fill("Polished aluminium","Aluminium",rough=.12)],
+    "Scratched Steel": lambda: [fill("Steel","Steel"),fill("Scuffs","Iron",
+                               mask_effects=SMART_MASKS["Subtle Paint Scratches"]())],
+    "Metal Rust": lambda: [fill("Iron","Iron"),fill("Oxide","Rust",proj=Projection(mode=1),
+                           mask_effects=SMART_MASKS["Rust"]())],
+    "Dry Rubber": lambda: [fill("Dry rubber","Rubber",rough=.94,bump=.1,variation=.18)],
+    "Dirty Glass": lambda: [fill("Glass","Ceramic",rough=.08,opac=.24,enabled=[True]*4+[False,False,True]),
+                            fill("Dirt","Dirt",mask_effects=SMART_MASKS["Dust Stains"]())],
+    "Tinted Visor": lambda: [fill("Tint","Ceramic",color=[.08,.16,.19],rough=.1,opac=.45,
+                            enabled=[True]*4+[False,False,True])],
+    "Paintable Hole": lambda: _damage(True),
+    "Painted Steel Damage": lambda: _damage(False),
     "Linked Sticker": _linked_sticker,
     "Grained Leather": lambda: [fill("Hide","Leather",variation=.18,var_scale=14.,bump=.14),
                                 fill("Pores","Dirt",opacity=.3,gen=MaskGen(kind=13,noise_scale=8.))],
@@ -115,6 +153,12 @@ def _mask_editor():
 
 
 SMART_MASKS = {
+    "Rust Ground": lambda: [_gen_fx(5,invert=True),_gen_fx(12,blend=1,noise_scale=2.),
+                            _gen_fx(6,blend=13,noise_scale=7.,opacity=.25),Effect("levels")],
+    "Gun Edges": lambda: [_gen_fx(1),Effect("scratches",blend=8,enabled=False)],
+    "Rust": lambda: [_gen_fx(12,level=.6,softness=.15),Effect("invert",enabled=False),Effect("levels")],
+    "Dirt Ground": lambda: [_gen_fx(5,invert=True),_gen_fx(3,blend=13,opacity=.55),
+                            _gen_fx(2,blend=13,opacity=.55),_gen_fx(6,blend=1,noise_scale=7.)],
     "Multi-input Mask Editor": _mask_editor,
     "Legacy Mask Builder": lambda: [_gen_fx(1), _gen_fx(2, blend=13),
                                     _gen_fx(12, blend=1, opacity=.4), Effect("levels")],

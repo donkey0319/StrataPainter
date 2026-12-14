@@ -848,6 +848,7 @@ void main() {
     }
     else if (u_kind == 8) { v = smoothstep(u_th.x - u_th.y, u_th.x + u_th.y + 1e-5, prev); isOp = true; }
     else if (u_kind == 9) { v = texture(u_map, v_uv).r; isOp = true; }
+    else if (u_kind == 17) { v = clamp(.5+prev-texture(u_map,v_uv).r,0.,1.); isOp=true; }
     else if (u_kind == 16) {
         vec2 uv = v_uv * round(vec2(u_fx_columns,u_fx_rows));
         vec2 cell = floor(uv);

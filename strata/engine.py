@@ -1513,7 +1513,22 @@ class Engine:
                     lay.user_channels[k] = {"value":self.user_channels[k]["default"],"enabled":True,"blend":-1,"opacity":1.}
         return self.add_layer(layer=lay)
 
-    def add_smart_material(self, name: str, as_group=False):
+    def add_smart_material(self, name: str, as_group=False, index=None, parent=None):
+        if name in ("Painted Steel Damage","Paintable Hole"):
+            if self.ts.tiles is not None:
+                raise ValueError("Damage paint requires a single tile")
+            layers = SMART_MATERIALS[name]()
+            source = next(l for l in layers if any(f.kind=="paint" for f in l.mask_effects))
+            paint = next(f for f in source.mask_effects if f.kind=="paint")
+            source.raster_res = self.res
+            paint.tex = self.gpu.texture((self.res,self.res),1)
+            self.gpu.fill(paint.tex,(0.,)*4)
+            group = make_group(name, children=layers)
+            group.enabled = [True]*N_CH
+            self.add_layer(layer=group,index=index,parent=parent)
+            self.select(source)
+            self.set_mask_paint_target(paint)
+            return group
         self._push_undo(self._snapshot_stack())
         # land under a selected paint layer, so the user's painting stays on top
         sel = self.ts.layers[self.selected] if 0 <= self.selected < len(self.ts.layers) else None
@@ -2704,7 +2719,7 @@ class Engine:
             meta["shader_workflow"] = copy.deepcopy(self.shader_workflow)
         if self.export_settings:
             meta["version"] = 14
-        if any(effect.kind in ("mask_anchor", "bevel", "outline", "distort", "tiles", "scratches") or
+        if any(effect.kind in ("mask_anchor", "bevel", "outline", "distort", "tiles", "scratches", "highpass") or
                (effect.kind == "generator" and (effect.params.get("micro_normal") or effect.params.get("height_pid")))
                for layer in self.all_layers_all_sets() for effect in layer.mask_effects):
             meta["version"] = 15

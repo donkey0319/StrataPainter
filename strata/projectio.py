@@ -306,7 +306,10 @@ def validate(meta, arrays):
                     raise ValueError("Invalid effect")
                 identity(effect)
                 kind, params = effect.get("kind"), effect.get("params", {})
-                if kind in ("mask_anchor", "bevel", "outline", "distort", "tiles", "scratches") or (kind == "generator" and (params.get("micro_normal") or params.get("height_pid"))):
+                if kind == "highpass":
+                    from .layers import Effect
+                    Effect("highpass", params=params)
+                if kind in ("mask_anchor", "bevel", "outline", "distort", "tiles", "scratches", "highpass") or (kind == "generator" and (params.get("micro_normal") or params.get("height_pid"))):
                     if version < 15 or effect not in layer.get("mask_effects", []):
                         raise ValueError("Mask anchors, bevel and micro normals require version-15 mask effects")
                     for key, default, lo, hi in (("radius", 4.0, 0, 32), ("micro_strength", 1.0, 0, 16)):

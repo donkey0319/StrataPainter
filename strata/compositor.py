@@ -543,9 +543,14 @@ class Compositor:
                 g.set(p, "u_value", float(pr.get("initial", 0)))
                 self._set_proj(p, Projection())  # independent paint is always in mesh UV space
             return self._mask_pass(m, 1, {"u_map": (1, e.tex or g.black)}, painted, e.blend, e.opacity)
-        if kind == "blur":
-            g.blur(self.masks[m], self.mask_tmp, float(pr.get("radius", 4.0)))
-            return self._mask_pass(m, 9, {"u_map": (1, self.mask_tmp)}, lambda p: None, e.blend, e.opacity)
+        if kind in ("blur", "highpass"):
+            radius = float(pr.get("radius", 4.0))
+            blurred = self.masks[m]
+            if radius or kind == "blur":
+                g.blur(self.masks[m], self.mask_tmp, radius)
+                blurred = self.mask_tmp
+            return self._mask_pass(m, 17 if kind=="highpass" else 9,
+                                   {"u_map": (1, blurred)}, lambda p: None, e.blend, e.opacity)
         if kind not in MASK_KINDS:
             return m
         k = MASK_KINDS[kind]

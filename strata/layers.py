@@ -93,11 +93,12 @@ class Projection:
 
 # effect kinds: mask-side and content-side
 MASK_EFFECTS = ["fill", "generator", "levels", "invert", "blur", "color_select", "anchor",
-                "mesh_map", "threshold", "paint", "graph", "mask_anchor", "bevel", "outline", "distort", "scratches", "tiles"]
+                "mesh_map", "threshold", "paint", "graph", "mask_anchor", "bevel", "outline", "distort", "scratches", "tiles", "highpass"]
 CONTENT_EFFECTS = ["hsl", "levels", "invert", "blur", "brightness_contrast", "anchor", "graph"]
 
 EFFECT_DEFAULTS = {
     "mask_anchor": {"name": "Mask anchor"},
+    "highpass":   {"radius": 4.0},
     "bevel":      {"radius": 4.0},
     "outline": {"width": 4., "threshold": .5, "placement": 0, "blur": .5, "profile": 1.},
     "distort": {"strength": 8., "tiling": 4., "blur": 0., "noise": 1., "image": 1., "map": None},
@@ -140,6 +141,10 @@ class Effect:
     def __post_init__(self):
         base = copy.deepcopy(EFFECT_DEFAULTS.get(self.kind, {}))
         base.update(self.params or {})
+        if self.kind == "highpass":
+            radius = base["radius"]
+            if type(radius) not in (int,float) or not 0 <= radius <= 32:
+                raise ValueError("Highpass radius must be between 0 and 32 pixels")
         if self.kind == "generator":
             g = base.get("gen")
             if g is None:

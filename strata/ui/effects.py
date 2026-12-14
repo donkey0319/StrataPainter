@@ -295,6 +295,7 @@ class EffectsUI:
                 "levels": [("in_lo", "Input low", 0, 1), ("in_hi", "Input high", 0, 1),
                            ("gamma", "Gamma", .01, 5), ("out_lo", "Output low", 0, 1), ("out_hi", "Output high", 0, 1)],
                 "blur": [("radius", "Blur radius", 0, 32)],
+                "highpass": [("radius", "Highpass radius", 0, 32)],
                 "threshold": [("level", "Threshold", 0, 1), ("softness", "Threshold softness", .001, .5)],
                 "hsl": [("hue", "Hue", -1, 1), ("saturation", "Saturation", -1, 1), ("lightness", "Lightness", -1, 1)],
                 "brightness_contrast": [("brightness", "Brightness", -1, 1), ("contrast", "Contrast", -1, 1)]}

@@ -26,3 +26,19 @@ Local regression on 2026-12-14 used the project Python environment, standalone
 OpenGL and a 128 px sphere. The combined portable save reopened with identical
 scratch mask bytes. This does not establish tutorial parity. The local tests
 directory was absent. The known low-flow baseline was not rerun.
+
+## Weathered car follow-up
+
+[ProductionCrate handoff](WEATHERED_CAR_IMPLEMENTATION_HANDOFF.md) arrived in
+1292cb5 during the first implementation pass. Track it separately from H and E.
+
+| ID | Implemented | Remaining work or qualification |
+| --- | --- | --- |
+| C1 | Signed Highpass, radius 0–32 px. GPU square at 64 and 128 px passed neutral tolerance, polarity, wider radius, zero radius, bypass and zero opacity. Invalid radii rejected. | Blur samples one texture only. Check an older archive and cross-tile edges. |
+| C2 | Painted Steel Damage and Paintable Hole insert single-tile groups with a selected paint source, persistent mask references and independent rim filters. Cutout alpha survived portable reopen. | Exercise erasure, duplicate groups, history and separate Alpha and Height exports. |
+| C3 | Open | Compute UV border distance from geometry and unpadded UVs. Outline cannot infer seams. |
+| C4 | Open | Project gravity onto the mesh for rust runs. The Leak pattern is UV based. |
+| C5 | Partial. Rust Ground, Gun Edges, Rust and Dirt Ground masks rendered. Added metal, dry rubber, dirty glass and visor examples. | Cross-set copying, directional drips, group sharpening and full stacked material remain open. Glass uses opacity. |
+| C6 | Existing editable ribbon and point controls | Weld bead profile and independent heat tint remain open. |
+| C7 | Open | Separate curvature sources, AO name scope and per-set bake checks. |
+| C8 | Open | Run the car-specific selection, visibility, emission, glass and export checks. |

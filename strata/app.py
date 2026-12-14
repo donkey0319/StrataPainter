@@ -1027,7 +1027,12 @@ class App:
 
     def _add_smart(self, name, index=None, parent=None):
         eng = self.engine
-        if index is None:
+        if name in ("Painted Steel Damage","Paintable Hole"):
+            try:eng.add_smart_material(name,index=index,parent=parent)
+            except ValueError as error:
+                self.msg(str(error))
+                return
+        elif index is None:
             eng.add_smart_material(name)
         else:
             eng._push_undo(eng._snapshot_stack())
