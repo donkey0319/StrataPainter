@@ -110,6 +110,8 @@ class Renderer:
         self.env_rot = 0.0
         self.exposure = 1.0
         self.use_ao = True
+        self.height_ao = 0.
+        self.metal_floor = 0.
         self.mode = 0
         self.albedo_threshold = 50.0
         self.emissive_intensity = 1.0
@@ -288,6 +290,8 @@ class Renderer:
         g.set(s, "u_exposure", float(self.exposure))
         g.set(s, "u_envRot", float(self.env_rot))
         g.set(s, "u_useAO", int(self.use_ao))
+        g.set(s, "u_heightAO", float(self.height_ao))
+        g.set(s, "u_metalFloor", float(self.metal_floor))
         g.set(s, "u_emissiveIntensity", float(self.emissive_intensity))
         g.set(s, "u_alphaTest", int(bool(self.alpha_test)))
         g.set(s, "u_hasEnv", int(self.env_tex is not None))

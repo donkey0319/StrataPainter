@@ -22,7 +22,8 @@ from .channels import CHANNEL_DESCRIPTORS, BY_KEY, ACC_DTYPES, ACC_CLEAR
 T_DTYPES = ("f1", "f2", "f1", "f1", "f1")
 CONTENT_KINDS = {"hsl": 1, "levels": 2, "invert": 3, "blur": 4, "brightness_contrast": 5, "graph": 6}
 MASK_KINDS = {"fill": 1, "generator": 2, "levels": 3, "invert": 4, "color_select": 5, "anchor": 6,
-              "mesh_map": 7, "threshold": 8, "bevel": 12}
+              "mesh_map": 7, "threshold": 8, "bevel": 12, "outline": 13,
+              "distort": 14, "scratches": 15, "tiles": 16}
 DILATE_ITERS = 4
 
 
@@ -387,6 +388,9 @@ class Compositor:
         g.set(p, "u_projAxis", int(proj.axis))
         from .authored import warp_matrix
         from .mathutil import glmat
+        interior = proj.interior or [(0.,0.)]*4
+        g.set(p,"u_insideX",tuple(float(row[0]) for row in interior))
+        g.set(p,"u_insideY",tuple(float(row[1]) for row in interior))
         g.set(p,"u_hasWarp",int(proj.warp is not None))
         g.set(p,"u_projClip",int(proj.decal))
         if "u_projWarp" in p:p["u_projWarp"].write(glmat(warp_matrix(proj.warp)))
@@ -554,6 +558,10 @@ class Compositor:
                 self._set_proj(p, pr.get("proj") or lay.proj)
             elif kind == "generator":
                 self._set_gen(p, pr["gen"], lay.seed)
+                # The part lookup sampler is free during generator passes.
+                height = pr.get("height_pid")
+                g.set(p, "u_heightDetail", float(pr.get("height_strength", 1.)) if "u_partLUT" in units else 0.)
+                g.set(p, "u_comp", 0 if height in self._mask_anchor_storage else BY_KEY["H"].accumulator_components[0])
                 g.set(p, "u_microNormal", int(pr.get("micro_normal", False)))
                 g.set(p, "u_microStrength", float(pr.get("micro_strength", 1.0)))
             elif kind in ("levels", "mesh_map"):
@@ -573,12 +581,20 @@ class Compositor:
             elif kind == "anchor":
                 g.set(p, "u_comp", 0 if pr.get("source_pid") in self._mask_anchor_storage
                       else self._anchor_comp(int(pr.get("channel", 3))))
-            elif kind == "bevel":
+            elif kind in ("bevel", "outline", "distort", "scratches", "tiles"):
+                from .layers import EFFECT_DEFAULTS
+                for key in EFFECT_DEFAULTS[kind]:
+                    if key not in ("map", "radius"):
+                        g.set(p, "u_fx_" + key, float(pr[key]))
+                g.set(p, "u_hasMap", int("u_map" in units))
+                g.set(p, "u_fx_seed", float(pr.get("seed", 1)))
+                g.set(p, "u_fx_direction", float(pr.get("direction", 0)))
+                g.set(p, "u_fx_curve", float(pr.get("curve", 1)))
                 g.set(p, "u_bevelRadius", float(pr.get("radius", 4.0)))
             elif kind == "threshold":
                 g.set(p, "u_th", (float(pr.get("level", 0.5)), float(pr.get("softness", 0.02))))
 
-        if kind == "fill" and pr.get("map"):
+        if kind in ("fill", "distort", "tiles") and pr.get("map"):
             try:
                 units["u_map"] = (1, self.resources.texture(pr["map"], "gray"))
             except Exception as ex:
@@ -596,6 +612,10 @@ class Compositor:
                     channel = CHANNEL_DESCRIPTORS[ch] if 0 <= ch < N_CH else BY_KEY["H"]
                     tex = src[0][channel.accumulator_index]
             units["u_map"] = (1, tex or (g.flat_normal if kind == "generator" else g.black))
+        if kind == "generator" and pr.get("height_pid"):
+            source = pr["height_pid"]
+            if source in self._anchor_available_before.get(id(lay), ()) and source in self.anchors:
+                units["u_partLUT"] = (2, self.anchors[source][0][BY_KEY["H"].accumulator_index])
         return self._mask_pass(m, k, units, setup, e.blend, e.opacity)
 
     def _capture_mask_anchor(self, effect, mask):

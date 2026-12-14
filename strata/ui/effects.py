@@ -87,10 +87,20 @@ class EffectsUI:
                    "ID colors", "Effect channel", "Color target", "Input low", "Input high", "Output low", "Output high",
                    "Blur radius", "Threshold softness", "Hue", "Saturation", "Lightness", "Brightness", "Contrast", "Mesh map"]
         labels += ["Mask anchor", "Bevel radius", "Micro normal", "Micro normal strength"]
+        labels += ["Height or mask", "Height strength", "Outline", "Distort", "Warp", "Tiles", "Scratches", "Smart mask", "Dust Stains"]
         if not app._section(title, labels):
             return
         imgui.push_id(title + layer.pid)
         stack = layer.mask_effects if mask else layer.effects
+        if mask and app._row("Smart mask"):
+            from ..presets import SMART_MASKS
+            if imgui.begin_combo("##recipe", "Append smart mask"):
+                _, self.query = imgui.input_text("Search", getattr(self, "query", ""))
+                for name in SMART_MASKS:
+                    if self.query.casefold() in name.casefold() and imgui.selectable(name, False)[0]:
+                        app._append_recipe(layer,name)
+                        stack = layer.mask_effects
+                imgui.end_combo()
         if app._row("Add effect"):
             _, self.add_kind[mask] = imgui.combo("##effect_kind", self.add_kind[mask], kinds)
             if imgui.button("Add##" + title):
@@ -191,6 +201,17 @@ class EffectsUI:
                 app.p_slider(label, gen, attr, lo, hi, dirty=True)
             app.p_combo("Generator axis", gen, "axis", ["X", "Y", "Z"])
             app.p_check("Invert generator", gen, "invert")
+            if app._row("Height or mask"):
+                sources = [(lay, src) for lay in engine.all_layers()
+                           for src in lay.effects + lay.mask_effects
+                           if src.kind in ("anchor","mask_anchor") and src.params.get("name")]
+                ids = [None] + [src.pid for _,src in sources]
+                labels = ["Off"] + [f"{lay.name}: {src.params['name']}##{src.pid}" for lay,src in sources]
+                current = effect.params.get("height_pid")
+                changed, index = imgui.combo("##height_source", ids.index(current) if current in ids else -1, labels)
+                if changed:self.set_params(effect,height_pid=ids[index])
+            if effect.params.get("height_pid"):
+                self.param(effect,"height_strength","Height strength",lo=0,hi=16,default=1.)
             if app._row("Micro normal"):
                 changed, enabled = imgui.checkbox("Use normal anchor", bool(effect.params.get("micro_normal")))
                 if changed:
@@ -198,8 +219,26 @@ class EffectsUI:
             if effect.params.get("micro_normal"):
                 self.anchor_source(effect, normal=True)
                 self.param(effect, "micro_strength", "Micro normal strength", lo=0, hi=16, default=1.0)
-        elif kind == "fill":
-            self.param(effect, "value", "Fill value")
+        elif kind in ("outline", "bevel", "distort", "tiles", "scratches", "fill"):
+            from ..layers import EFFECT_DEFAULTS
+            if kind in ("outline", "bevel"):
+                self.param(effect, "placement" if kind == "outline" else "direction",
+                           "Placement" if kind == "outline" else "Direction",
+                           choices=["Centered", "Inside", "Outside"])
+            if kind == "tiles":
+                self.param(effect, "pattern", "Pattern", choices=["Pyramid", "Rectangle", "Image", "Wipe", "Fingerprint"])
+            limits = {"radius": (0,32), "width": (.0001,.05) if kind=="scratches" else (.1,24),
+                      "blur": (0,8), "profile": (.1,5), "strength": (-128,128), "tiling": (.1,64),
+                      "count": (1,128), "seed": (0,100), "columns": (1,128), "rows": (1,128),
+                      "length": (.01,1), "scale": (.01,16 if kind=="scratches" else 2)}
+            for key, default in EFFECT_DEFAULTS[kind].items():
+                if key in ("map","proj","placement","pattern"): continue
+                lo, hi = limits.get(key, (0,1))
+                label = {"radius":"Bevel radius","value":"Fill value","strength":"Warp strength"}.get(key,key.title())
+                self.param(effect, key, label, lo=lo, hi=hi, default=default)
+            if kind == "bevel":
+                self.param(effect, "curve", "Curve", lo=.1, hi=5, default=1.)
+            if kind not in ("fill", "distort", "tiles"): return
             if app._row("Mask bitmap"):
                 imgui.text_wrapped(str(effect.params.get("map") or "Constant value"))
                 if imgui.button("Load mask bitmap"):
@@ -212,6 +251,7 @@ class EffectsUI:
                             app.msg(f"Could not load mask image: {error}")
                 if imgui.button("Clear mask bitmap"):
                     self.set_params(effect, map=None)
+            if kind != "fill": return
             if app._row("Mask mapping"):
                 inherit = effect.params.get("proj") is None
                 changed, inherit = imgui.checkbox("Use layer mapping", inherit)
@@ -255,7 +295,6 @@ class EffectsUI:
                 "levels": [("in_lo", "Input low", 0, 1), ("in_hi", "Input high", 0, 1),
                            ("gamma", "Gamma", .01, 5), ("out_lo", "Output low", 0, 1), ("out_hi", "Output high", 0, 1)],
                 "blur": [("radius", "Blur radius", 0, 32)],
-                "bevel": [("radius", "Bevel radius", 0, 32)],
                 "threshold": [("level", "Threshold", 0, 1), ("softness", "Threshold softness", .001, .5)],
                 "hsl": [("hue", "Hue", -1, 1), ("saturation", "Saturation", -1, 1), ("lightness", "Lightness", -1, 1)],
                 "brightness_contrast": [("brightness", "Brightness", -1, 1), ("contrast", "Contrast", -1, 1)]}

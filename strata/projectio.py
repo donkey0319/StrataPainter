@@ -46,13 +46,13 @@ def resource_slots(meta):
             if "instance" in layer:
                 continue
             authored=layer.get("authored") or {}
-            for key,role in (("font","font"),("alpha","alpha")):
+            for key,role in (("font","font"),("alpha","alpha"),("start_image","alpha"),("end_image","alpha"),("corner_image","alpha")):
                 if authored.get(key):yield authored,key,role
             for key in list(layer.get("maps", {})):
                 yield layer["maps"], key, "texture"
             for effect in layer.get("effects", []) + layer.get("mask_effects", []):
                 params = effect.get("params", {})
-                if effect.get("kind") == "fill" and params.get("map"):
+                if effect.get("kind") in ("fill", "distort", "tiles") and params.get("map"):
                     yield params, "map", "texture"
             yield from layers(layer.get("children", []))
     for texset in meta.get("sets", []):
@@ -273,6 +273,10 @@ def validate(meta, arrays):
             identity(layer)
             projections=[layer.get("proj",{})]+[effect.get("params",{}).get("proj") or {} for effect in layer.get("mask_effects",[]) if effect.get("kind")=="fill"]
             for projection in projections:
+                if projection.get("interior") is not None:
+                    from .materials import projection_changes
+                    projection_changes({"interior":projection["interior"]})
+                    if version<12:raise ValueError("Interior warp requires version 12")
                 if projection.get("warp") is not None or projection.get("decal",False):
                     if version<12:raise ValueError("Warp/decal projection requires project version 12")
                     from .authored import warp_matrix
@@ -302,7 +306,7 @@ def validate(meta, arrays):
                     raise ValueError("Invalid effect")
                 identity(effect)
                 kind, params = effect.get("kind"), effect.get("params", {})
-                if kind in ("mask_anchor", "bevel") or (kind == "generator" and params.get("micro_normal")):
+                if kind in ("mask_anchor", "bevel", "outline", "distort", "tiles", "scratches") or (kind == "generator" and (params.get("micro_normal") or params.get("height_pid"))):
                     if version < 15 or effect not in layer.get("mask_effects", []):
                         raise ValueError("Mask anchors, bevel and micro normals require version-15 mask effects")
                     for key, default, lo, hi in (("radius", 4.0, 0, 32), ("micro_strength", 1.0, 0, 16)):
@@ -325,6 +329,9 @@ def validate(meta, arrays):
                     key = "effect_" + str(effect.get("pid", ""))
                     if key not in arrays or arrays[key].shape != (raster_res, raster_res, 1):
                         raise ValueError("Missing or invalid paint-effect pixels")
+                height = params.get("height_pid")
+                if height is not None and (not isinstance(height, str) or not re.fullmatch(r"[0-9a-f]{32}", height)):
+                    raise ValueError("Invalid height anchor identity")
                 source = effect.get("params", {}).get("source_pid")
                 if source is not None and (not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{32}", source)):
                     raise ValueError("Invalid anchor source identity")

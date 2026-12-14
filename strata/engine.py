@@ -390,7 +390,7 @@ class Engine:
             if target.kind!="fill":raise ValueError("Authored objects require a fill-material layer")
             for ts in self.sets:
                 if any(item is target for item in self._walk(ts.layers)):validate(changes["authored"],self.mesh,ts.tri_ids)
-            if changes["authored"]["kind"]=="text":
+            if changes["authored"]["kind"]=="text" or changes["authored"].get("font"):
                 from .authored import font_atlas
                 font_atlas(changes["authored"],min(256,self.res))
             elif changes["authored"].get("alpha") and changes["authored"].get("alpha")!=(target.authored or {}).get("alpha"):
@@ -2356,6 +2356,20 @@ class Engine:
         if layer is None or layer.authored is None:raise ValueError("Select an authored object")
         return self.set_properties(layer,authored=dict(copy.deepcopy(layer.authored),**changes))
 
+    def duplicate_as_outline(self, layer):
+        from .authored import validate
+        if (layer.authored or {}).get("kind") != "region":
+            raise ValueError("Select a filled region")
+        if self.ts.tiles is not None:
+            raise ValueError("Outline duplication requires a single tile")
+        value = dict(copy.deepcopy(layer.authored), kind="path")
+        validate(value, self.mesh, self.ts.tri_ids)
+        _, index, parent = self.find(layer, self.ts)
+        outline = self._clone_layer(layer)
+        outline.authored = value
+        outline.name = layer.name + " outline"
+        return self.add_layer(layer=outline, index=index+1, parent=parent)
+
     def set_path_point(self,index,uv=None,layer=None,**profile):
         from .authored import anchor_uv
         layer=layer or self.layer
@@ -2680,8 +2694,8 @@ class Engine:
         if self.import_reports or self.import_state or any(effect.kind=="graph" for layer in self.all_layers_all_sets() for effect in layer.effects+layer.mask_effects):
             meta["version"] = 11
             meta["imports"] = {"reports":copy.deepcopy(self.import_reports),"continuation":copy.deepcopy(self.import_state)}
-        if any(layer.authored is not None or layer.proj.warp is not None or layer.proj.decal or
-               any(isinstance(effect.params.get("proj"),Projection) and (effect.params["proj"].warp is not None or effect.params["proj"].decal) for effect in layer.mask_effects)
+        if any(layer.authored is not None or layer.proj.interior is not None or layer.proj.warp is not None or layer.proj.decal or
+               any(isinstance(effect.params.get("proj"),Projection) and (effect.params["proj"].interior is not None or effect.params["proj"].warp is not None or effect.params["proj"].decal) for effect in layer.mask_effects)
                for layer in self.all_layers_all_sets()):meta["version"]=12
         from .userchannels import DEFAULT_WORKFLOW
         if self.user_channels or self.shader_workflow != DEFAULT_WORKFLOW:
@@ -2690,8 +2704,8 @@ class Engine:
             meta["shader_workflow"] = copy.deepcopy(self.shader_workflow)
         if self.export_settings:
             meta["version"] = 14
-        if any(effect.kind in ("mask_anchor", "bevel") or
-               (effect.kind == "generator" and effect.params.get("micro_normal"))
+        if any(effect.kind in ("mask_anchor", "bevel", "outline", "distort", "tiles", "scratches") or
+               (effect.kind == "generator" and (effect.params.get("micro_normal") or effect.params.get("height_pid")))
                for layer in self.all_layers_all_sets() for effect in layer.mask_effects):
             meta["version"] = 15
         if any(effect.kind == "mask_anchor" and effect.params.get("capture", 0) == 1
@@ -2970,7 +2984,7 @@ class Engine:
         layers = list(self.all_layers_all_sets())
         return {"layers": [(lay, dict(lay.maps)) for lay in layers],
                 "effects": [(effect, effect.params.get("map")) for lay in layers
-                            for effect in lay.effects + lay.mask_effects if effect.kind == "fill"],
+                            for effect in lay.effects + lay.mask_effects if effect.kind in ("fill", "distort", "tiles")],
                 "sets": [(ts, list(ts.bake_settings.high_poly)) for ts in self.sets],
                 "mesh_maps": [(ts, copy.deepcopy(ts.bake_settings.external_maps)) for ts in self.sets],
                 "cages": [(ts, ts.bake_settings.cage_path, ts.bake_settings.cage_hash) for ts in self.sets],
@@ -3079,12 +3093,12 @@ class Engine:
         def rewrite_layer(layer):
             layer.maps = {k: replacements.get(v, v) for k, v in layer.maps.items()}
             for effect in layer.effects + layer.mask_effects:
-                if effect.kind == "fill" and effect.params.get("map") in replacements:
+                if effect.kind in ("fill", "distort", "tiles") and effect.params.get("map") in replacements:
                     effect.params["map"] = replacements[effect.params["map"]]
         for layer in self.all_layers_all_sets():
             rewrite_layer(layer)
             if layer.authored:
-                for key in ("font","alpha"):
+                for key in ("font","alpha","start_image","end_image","corner_image"):
                     if layer.authored.get(key) in replacements:layer.authored[key]=replacements[layer.authored[key]]
         for ts in self.sets:
             ts.bake_settings.high_poly = [replacements.get(p, p) for p in ts.bake_settings.high_poly]

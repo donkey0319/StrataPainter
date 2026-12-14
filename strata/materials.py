@@ -9,12 +9,21 @@ from .layers import PROJECTIONS, BLEND_MODES
 
 def projection_changes(changes):
     """Return validated, detached values for the existing Projection fields."""
-    allowed = {"mode", "scale", "offset", "rotation", "sharpness", "axis", "repeat_meters", "warp", "decal"}
+    allowed = {"mode", "scale", "offset", "rotation", "sharpness", "axis", "repeat_meters", "warp", "interior", "decal"}
     if set(changes) - allowed:
         raise ValueError("Unknown projection properties: " + ", ".join(sorted(set(changes) - allowed)))
     result = {}
     for key, value in changes.items():
-        if key=="warp":
+        if key=="interior":
+            if value is None:
+                result[key]=None
+                continue
+            if not isinstance(value,list) or len(value)!=4 or any(not isinstance(row,list) or len(row)!=2 for row in value):
+                raise ValueError("Expected four interior offsets")
+            result[key]=[[finite_number(x,"interior offset") for x in row] for row in value]
+            if any(abs(x)>.12 for row in result[key] for x in row):
+                raise ValueError("Interior offsets must be within ±0.12")
+        elif key=="warp":
             from .authored import warp_matrix
             warp_matrix(value)
             result[key]=None if value is None else [[float(x) for x in row] for row in value]

@@ -48,7 +48,7 @@ from .layers import BLEND_MODES, CHANNELS, GENERATORS, HEIGHT_BLEND, STENCIL_TIL
 from .layers import _ids as _layer_ids
 from .painter import TOOL_CLONE, TOOL_PAINT, TOOL_PROJECTION, TOOL_SMUDGE, stencil_matrix
 from .mesh import BUILTIN_MESHES, load_mesh
-from .presets import MATERIALS, SMART_MATERIALS
+from .presets import MATERIALS, SMART_MATERIALS, SMART_MASKS
 from .renderer import DISPLAY_MODES
 from .materialpreview import MaterialPreviews
 from .presets import fill as preset_fill
@@ -354,7 +354,8 @@ class App:
         self._fill_projection_drag = None
         self.palette = Palette()
         self._assets = ([("smart", n) for n in SMART_MATERIALS] + [("mat", n) for n in MATERIALS]
-                        + [("gen", k) for k in range(1, len(GENERATORS))])
+                        + [("gen", k) for k in range(1, len(GENERATORS))] + [("recipe", n) for n in SMART_MASKS])
+        self._recipe_cache = {}
         self._smart_cache = {n: SMART_MATERIALS[n]() for n in SMART_MATERIALS}
         # Substance Painter assets found on disk, and .spp import state
         self.sp_items, self.sp_folders = [], []
@@ -2414,6 +2415,7 @@ class App:
     def assets_panel(self):
         s = self.ui_scale
         tabs = [("Smart", "smart", "Smart materials: ready-made layer stacks"),
+                ("Masks", "recipe", "Editable smart masks"),
                 ("Materials", "mat", "Single materials"),
                 ("Generators", "gen", "Mask generators driven by the baked mesh maps"),
                 ("Native", "native", "Portable native materials, masks, brushes and export templates"),
@@ -2446,7 +2448,8 @@ class App:
         if kind == "native":
             self.native_ui.draw()
             return
-        hint = {"smart": "Double-click or drag onto the Layer Stack.",
+        hint = {"recipe": "Double-click or drop on a layer to append mask effects.",
+                "smart": "Double-click or drag onto the Layer Stack.",
                 "mat": "Click: use for brush / selected fill.  Double-click or drag: new fill layer.",
                 "gen": "Double-click, or drag onto a layer, to drive its mask."}[kind]
         imgui.push_text_wrap_pos(0)
@@ -2609,6 +2612,8 @@ class App:
                 self._add_fill_material(key)
             elif kind == "smart":
                 self._add_smart(key)
+            elif kind == "recipe" and self._lay_ok() is True:
+                self._append_recipe(self.engine.layer,key)
             elif self._lay_ok() is True:
                 self._apply_generator(key)
             else:
@@ -2624,6 +2629,11 @@ class App:
                 imgui.text_disabled(GEN_INFO.get(key, ""))
             imgui.end_tooltip()
         imgui.pop_id()
+
+    def _append_recipe(self, layer, key):
+        from .library import apply_smart_mask
+        self._finish_property_edit()
+        apply_smart_mask(self.engine,layer,key)
 
     def _sphere_preview(self, dl, layers, p, t):
         if not hasattr(self, "material_previews"):
@@ -2645,6 +2655,11 @@ class App:
     def _draw_asset_thumb(self, dl, kind, key, p, t):
         if kind == "mat":
             self._sphere_preview(dl, [preset_fill(key, key, seed=0.0)], p, t)
+        elif kind == "recipe":
+            if key not in self._recipe_cache:
+                preview = preset_fill(key,"Ceramic",mask_effects=SMART_MASKS[key](),seed=0.)
+                self._recipe_cache[key]=[preset_fill("Base","Rubber",seed=0.),preview]
+            self._sphere_preview(dl,self._recipe_cache[key],p,t)
         elif kind == "smart":
             self._sphere_preview(dl, self._smart_cache[key], p, t)
         else:
@@ -2990,6 +3005,8 @@ class App:
                 self._add_fill_material(key, index=index, parent=parent)
             elif kind == "smart":
                 self._add_smart(key, index=index, parent=parent)
+            elif kind == "recipe" and dst is not None:
+                self._append_recipe(dst,key)
             elif dst is not None:
                 self._apply_generator(key, layer=dst)
             else:
@@ -3507,7 +3524,7 @@ class App:
                               (imgui.get_content_region_avail().x - 2) / 3)
                 self.view_mode = [VIEW_3D, VIEW_SPLIT, VIEW_2D][v]
             self._end_section()
-        if self._section("Lighting", ["Exposure", "Light rotation", "Baked AO"]):
+        if self._section("Lighting", ["Exposure", "Light rotation", "Baked AO", "Height AO", "Metal floor", "Histogram"]):
             if self._row("Environment"):
                 if imgui.button("Load environment..."):
                     path = self._load_image("Environment image")
@@ -3528,6 +3545,26 @@ class App:
                 ch, v = imgui.checkbox("##ao", r.use_ao)
                 if ch:
                     r.use_ao = v
+            if self._row("Height AO", "Preview occlusion from local height differences"):
+                _,r.height_ao=imgui.slider_float("##heightAO",r.height_ao,0.,32.)
+            if self._row("Metal floor", "Albedo validation marks metals below this linear peak in cyan"):
+                _,r.metal_floor=imgui.slider_float("##metalFloor",r.metal_floor,0.,1.)
+            if eng.ts and eng.ts.comp and self._row("Histogram"):
+                channels = ["Color","Roughness","Metallic","Height","Opacity","Normal","Emissive"]
+                changed,index=imgui.combo("##hist",getattr(self,"_hist_index",-1),channels)
+                if changed:
+                    self._hist_index=index
+                if imgui.button("Refresh histogram") or changed:
+                    index=max(index,0)
+                    self._hist_index=index
+                    key=("color","rmho","rmho","rmho","rmho","normal","emissive")[index]
+                    tex=eng.ts.comp.channel_textures()[key]
+                    dtype={"f1":np.uint8,"f2":np.float16,"f4":np.float32}[tex.dtype]
+                    pixels=np.frombuffer(tex.read(),dtype).reshape(-1,tex.components)
+                    samples=pixels[:,index-1] if key=="rmho" else pixels[:,:3]
+                    self._hist_bins=np.histogram(samples,64,(0,255 if dtype==np.uint8 else 1))[0].astype(np.float32)
+                if hasattr(self,"_hist_bins"):
+                    imgui.plot_histogram("##bins",self._hist_bins,graph_size=V2(-1,65))
             self._end_section()
         if self._section("Camera", ["Frame"]):
             if self._row("Frame"):
@@ -4331,8 +4368,13 @@ class App:
             elif gesture["tool"] == "warp":
                 corners=[list(point) for point in original["warp"]]
                 index=gesture["corner"];w,h=gesture["size"]
-                corners[index]=[corners[index][0]+dx/w,corners[index][1]-dy/h]
-                values={"warp":corners}
+                if index>=4:
+                    offsets=[list(point) for point in original["interior"]]
+                    offsets[index-4]=np.clip(np.asarray(offsets[index-4])+[dx/w,-dy/h],-.12,.12).tolist()
+                    values={"interior":offsets}
+                else:
+                    corners[index]=[corners[index][0]+dx/w,corners[index][1]-dy/h]
+                    values={"warp":corners}
             elif gesture["tool"] == "rotate":
                 angle = original["rotation"] + dx * .5
                 values = {"rotation": round(angle / 15) * 15 if io.key_shift else angle}
@@ -4365,7 +4407,7 @@ class App:
                 "transaction": transaction, "tool": ui.transform_tool,
                 "mouse": tuple(io.mouse_pos), "size": (max(rect[2], 1), max(rect[3], 1)),
                 "corner":ui.warp_corner,
-                "original": {"warp":lay.proj.warp or [[0.,0.],[1.,0.],[1.,1.],[0.,1.]],"offset": list(lay.proj.offset), "scale": list(lay.proj.scale),
+                "original": {"interior":lay.proj.interior or [[0.,0.]]*4,"warp":lay.proj.warp or [[0.,0.],[1.,0.],[1.,1.],[0.,1.]],"offset": list(lay.proj.offset), "scale": list(lay.proj.scale),
                              "rotation": lay.proj.rotation}}
             self.drag = "fill_projection"
             return True

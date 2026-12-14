@@ -245,12 +245,15 @@ class MaterialUI:
             elif not has_maps:
                 imgui.text_wrapped("Load a bitmap map to see projection changes.")
         if app._row("Warp corner"):
-            _,self.warp_corner=imgui.combo("##warp_corner",self.warp_corner,["Bottom left","Bottom right","Top right","Top left"])
+            _,self.warp_corner=imgui.combo("##warp_corner",self.warp_corner,["Bottom left","Bottom right","Top right","Top left","Inner bottom left","Inner bottom right","Inner top right","Inner top left"])
             corners=[list(point) for point in projection.warp] if projection.warp is not None else [[0.,0.],[1.,0.],[1.,1.],[0.,1.]]
-            changed,point=imgui.drag_float2("##warp_coordinates",corners[self.warp_corner],.002,-32,32)
+            interior=self.warp_corner>=4
+            if interior:corners=[list(row) for row in (projection.interior or [[0.,0.]]*4)]
+            limit=.12 if interior else 32.
+            changed,point=imgui.drag_float2("##warp_coordinates",corners[self.warp_corner%4],.002,-limit,limit)
             if changed:
-                corners[self.warp_corner]=list(point)
-                try:app._edit_value("Warp corner",projection,"warp",corners,True,continuous=True)
+                corners[self.warp_corner%4]=list(point)
+                try:app._edit_value("Warp corner",projection,"interior" if interior else "warp",corners,True,continuous=True)
                 except ValueError as error:app.msg(str(error))
         if app._row("Decal clipping"):
             imgui.begin_disabled(projection.mode not in (0,2))
@@ -259,7 +262,7 @@ class MaterialUI:
             imgui.end_disabled()
         if app._row("Reset projection") and imgui.button("Reset mapping##fill_projection"):
             app._edit_properties("Reset fill projection", [(projection, {
-                "mode": 0, "scale": [1., 1.], "offset": [0., 0.], "rotation": 0., "axis": 1, "sharpness": 4., "warp":None, "decal":False})])
+                "mode": 0, "scale": [1., 1.], "offset": [0., 0.], "rotation": 0., "axis": 1, "sharpness": 4., "warp":None, "interior":None, "decal":False})])
         app._end_section()
 
     def channel_blending(self, layer):

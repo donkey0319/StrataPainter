@@ -1,5 +1,5 @@
 """Material presets and smart materials (layer stacks driven by baked-map generators)."""
-from .layers import Layer, MaskGen
+from .layers import Layer, MaskGen, Effect, Projection
 
 # name: (base colour sRGB, roughness, metallic)
 MATERIALS = {
@@ -13,6 +13,8 @@ MATERIALS = {
     "Blue Paint": ((0.12, 0.25, 0.5), 0.5, 0.0),
     "Olive Paint": ((0.28, 0.31, 0.17), 0.6, 0.0),
     "Orange Paint": ((0.85, 0.36, 0.05), 0.48, 0.0),
+    "Leather": ((0.28, 0.135, 0.075), 0.55, 0.0),
+    "Cloth": ((0.21, 0.29, 0.37), 0.93, 0.0),
     "Rubber": ((0.05, 0.05, 0.05), 0.85, 0.0),
     "Ceramic": ((0.9, 0.9, 0.88), 0.12, 0.0),
     "Rust": ((0.42, 0.2, 0.09), 0.85, 0.0),
@@ -39,7 +41,25 @@ def _worn_paint(paint="Blue Paint", metal="Steel"):
     ]
 
 
+def _linked_sticker():
+    source = Effect("mask_anchor", params={"name":"Sticker footprint","capture":1})
+    def footprint():
+        return Effect("anchor", params={"source_pid":source.pid,"source":"Sticker footprint"})
+    return [
+        fill("Sticker backing", "Ceramic", height=.55, mask_effects=[source],
+             proj=Projection(decal=True, warp=[[.25,.35],[.75,.35],[.75,.65],[.25,.65]])),
+        fill("Printed border", "Blue Paint", mask_effects=[
+            footprint(), Effect("outline", params={"placement":1,"width":5.})]),
+        fill("Sticker dirt", "Dirt", opacity=.4, mask_effects=[
+            footprint(), _gen_fx(12, blend=1, level=.65, softness=.1)])]
+
+
 SMART_MATERIALS = {
+    "Linked Sticker": _linked_sticker,
+    "Grained Leather": lambda: [fill("Hide","Leather",variation=.18,var_scale=14.,bump=.14),
+                                fill("Pores","Dirt",opacity=.3,gen=MaskGen(kind=13,noise_scale=8.))],
+    "Woven Cloth": lambda: [fill("Fabric","Cloth"),fill("Thread","Cloth",color=[.35,.4,.48],
+                           height=.55,mask_effects=[Effect("tiles",params={"columns":96.,"rows":64.})])],
     "Worn Blue Paint on Steel": lambda: _worn_paint("Blue Paint", "Steel"),
     "Worn Orange Paint on Iron": lambda: _worn_paint("Orange Paint", "Iron"),
     "Rusty Iron": lambda: [
@@ -71,14 +91,48 @@ SMART_MATERIALS = {
 
 # ---------------------------------------------------------------------------------- smart masks
 # A smart mask is a reusable mask stack: a legacy generator slot and/or a list of mask effects.
-from .layers import Effect  # noqa: E402
+
 
 
 def _gen_fx(kind, blend=0, opacity=1.0, **kw):
     return Effect("generator", blend=blend, opacity=opacity, params={"gen": MaskGen(kind=kind, **kw)})
 
 
+def _mask_editor():
+    # Optional inputs start disabled so adding a recipe needs no external images.
+    return [
+        _gen_fx(1, level=.75, softness=.15, noise_amount=0.),
+        _gen_fx(1, blend=13, opacity=.5, level=.92, softness=.03, noise_amount=0.),
+        _gen_fx(3, blend=13, opacity=.3),
+        _gen_fx(11, blend=1, opacity=.2),
+        _gen_fx(8, blend=1, opacity=.2),
+        _gen_fx(7, blend=1, opacity=.2),
+        _gen_fx(9, blend=13, opacity=.2),
+        Effect("fill", enabled=False, blend=1, params={"proj":Projection()}),
+        Effect("fill", enabled=False, blend=13, params={"proj":Projection()}),
+        Effect("blur", params={"radius":1.}),
+        Effect("levels")]
+
+
 SMART_MASKS = {
+    "Multi-input Mask Editor": _mask_editor,
+    "Legacy Mask Builder": lambda: [_gen_fx(1), _gen_fx(2, blend=13),
+                                    _gen_fx(12, blend=1, opacity=.4), Effect("levels")],
+    "Source • Cloud": lambda: [_gen_fx(6, noise_scale=2., softness=.32)],
+    "Source • Leak": lambda: [Effect("tiles",params={"columns":32.,"rows":2.,"variation":.8,"offset":.6}),
+                              Effect("distort",params={"tiling":6.,"strength":12.})],
+    "Source • Wipe": lambda: [Effect("tiles",params={"pattern":3,"columns":1.,"rows":1.}),
+                              Effect("distort",params={"strength":16.})],
+    "Source • Fingerprint": lambda: [Effect("tiles",params={"pattern":4,"columns":1.,"rows":1.}),
+                                     Effect("distort",params={"strength":8.})],
+    "Subtle Paint Scratches": lambda: [
+        Effect("scratches", params={"count": 64., "width": .003}),
+        Effect("distort", params={"strength": 3., "tiling": 8.}),
+        Effect("levels", params={"out_hi": .55})],
+    "Dust Stains": lambda: [
+        _gen_fx(12, level=.54, softness=.16, noise_scale=2.),
+        _gen_fx(13, blend=13, opacity=.35, level=.72, softness=.1),
+        Effect("blur", params={"radius": 1.5})],
     "Edge Wear": lambda: [_gen_fx(1, level=0.82, softness=0.05, noise_amount=0.4, noise_scale=2.0)],
     "Edge Wear (subtle)": lambda: [_gen_fx(1, level=0.9, softness=0.03, noise_amount=0.6, noise_scale=3.0)],
     "Dirt in Cavities": lambda: [_gen_fx(2, level=0.45, softness=0.2, noise_amount=0.5, noise_scale=1.5)],

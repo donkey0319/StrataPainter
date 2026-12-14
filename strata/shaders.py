@@ -168,12 +168,17 @@ uniform int u_projMode;
 uniform vec2 u_projScale, u_projOffset;
 uniform float u_projRot, u_projSharp;
 uniform int u_projAxis,u_hasWarp,u_projClip;uniform mat3 u_projWarp;
+uniform vec4 u_insideX,u_insideY;
 vec2 projXf(vec2 t) {
     float c = cos(u_projRot), s = sin(u_projRot);
     t -= 0.5;
     t = vec2(c * t.x - s * t.y, s * t.x + c * t.y);
     t=t*u_projScale+0.5+u_projOffset;
     if(u_hasWarp==1){vec3 q=u_projWarp*vec3(t,1);t=q.xy/q.z;}
+    vec2 low = max(vec2(0.),1.-abs(t*3.-1.));
+    vec2 high = max(vec2(0.),1.-abs(t*3.-2.));
+    vec4 weights = vec4(low.x*low.y,high.x*low.y,high.x*high.y,low.x*high.y);
+    t -= vec2(dot(weights,u_insideX),dot(weights,u_insideY));
     return t;
 }
 vec2 axisPlane(vec3 q, int ax) { return ax == 0 ? q.zy : (ax == 1 ? q.xz : q.xy); }
@@ -771,7 +776,14 @@ uniform int u_nColors;
 uniform float u_tol, u_hard;
 uniform vec2 u_th;                // threshold level, softness
 uniform int u_microNormal;
-uniform float u_microStrength, u_bevelRadius;
+uniform float u_fx_width, u_fx_threshold, u_fx_placement, u_fx_blur, u_fx_profile;
+uniform float u_fx_direction, u_fx_curve, u_fx_strength, u_fx_tiling, u_fx_noise, u_fx_image;
+uniform float u_fx_count, u_fx_length, u_fx_scale, u_fx_seed, u_fx_columns, u_fx_rows;
+uniform float u_fx_pattern, u_fx_rotation, u_fx_flip, u_fx_offset, u_fx_variation;
+float fxRand(vec2 cell, float salt) {
+    return fract(sin(dot(cell,vec2(12.9898,78.233))+salt+u_fx_seed*17.31)*43758.5453);
+}
+uniform float u_heightDetail, u_microStrength, u_bevelRadius;
 in vec2 v_uv; out vec4 o;
 float lv(float x) {
     x = clamp((x - u_lvIn.x) / max(u_lvIn.y - u_lvIn.x, 1e-5), 0.0, 1.0);
@@ -796,6 +808,15 @@ void main() {
             float dy = texture(u_map, v_uv + vec2(0, stepUV.y)).g
                      - texture(u_map, v_uv - vec2(0, stepUV.y)).g;
             curvature = clamp(curvature + (dx + dy) * u_microStrength, 0.0, 1.0);
+        }
+        if (u_heightDetail != 0.) {
+            vec2 px = 1./vec2(textureSize(u_partLUT,0));
+            float h = texture(u_partLUT,v_uv)[u_comp];
+            float neighbors = texture(u_partLUT,v_uv+vec2(px.x,0))[u_comp]
+                            + texture(u_partLUT,v_uv-vec2(px.x,0))[u_comp]
+                            + texture(u_partLUT,v_uv+vec2(0,px.y))[u_comp]
+                            + texture(u_partLUT,v_uv-vec2(0,px.y))[u_comp];
+            curvature = clamp(curvature + (4.*h-neighbors)*u_heightDetail,0.,1.);
         }
         v = genValue(P, N, texture(u_ao, v_uv).r, curvature, texture(u_thick, v_uv).r);
     }
@@ -827,11 +848,69 @@ void main() {
     }
     else if (u_kind == 8) { v = smoothstep(u_th.x - u_th.y, u_th.x + u_th.y + 1e-5, prev); isOp = true; }
     else if (u_kind == 9) { v = texture(u_map, v_uv).r; isOp = true; }
-    else if (u_kind == 12) {
-        // A rounded, symmetric distance ramp around the binary mask boundary.
+    else if (u_kind == 16) {
+        vec2 uv = v_uv * round(vec2(u_fx_columns,u_fx_rows));
+        vec2 cell = floor(uv);
+        vec2 q = fract(uv)-0.5-u_fx_offset*(vec2(fxRand(cell,1.),fxRand(cell,2.))-.5);
+        float a = (fxRand(cell,3.)-.5)*6.283185*u_fx_rotation;
+        q = mat2(cos(a),sin(a),-sin(a),cos(a))*q;
+        if (fxRand(cell,4.) < u_fx_flip) q.x *= -1.;
+        q /= max(.001,u_fx_scale*(1.-u_fx_variation*fxRand(cell,5.)));
+        float d = max(abs(q.x),abs(q.y))*2.;
+        v = d>1. ? 0. : u_fx_pattern<.5 ? 1.-d : u_fx_pattern<1.5 ? 1. :
+            (u_hasMap != 0 ? texture(u_map,q+.5).r : 0.);
+        if (u_fx_pattern>2.5) {
+            vec2 p = q*vec2(1.24,1.);
+            float r = length(p);
+            float phase = u_fx_pattern<3.5 ? length(q-vec2(.1,-.9))*220. :
+                          r*235.+3.*sin(p.y*10.)+2.*p.x;
+            v = (1.-smoothstep(.32,.5,r))*smoothstep(-.3,.3,sin(phase));
+        }
+    }
+    else if (u_kind == 15) {
+        vec2 uv = fract(v_uv*u_fx_scale);
+        v = 0.;
+        for(int i=0;i<128;i++){
+            if(float(i)>=round(u_fx_count)) break;
+            vec2 id = vec2(i,1);
+            vec2 q = uv-vec2(fxRand(id,1.),fxRand(id,2.));
+            float a = fxRand(id,3.)*3.14159;
+            q = mat2(cos(a),sin(a),-sin(a),cos(a))*q;
+            float t = q.x/max(.001,u_fx_length);
+            if(abs(t)>.5) continue;
+            float d = abs(q.y-(fxRand(id,4.)-.5)*t*t*u_fx_length*.35);
+            v = max(v,1.-smoothstep(0.,u_fx_width*(1.-3.9*t*t),d));
+        }
+    }
+    else if (u_kind == 14) {
+        vec2 uv = v_uv*u_fx_tiling;
+        vec2 delta = vec2(0.);
+        for(int i=0;i<2;i++){
+            vec2 p = uv+vec2(i)*.371;
+            vec2 f = smoothstep(vec2(0.),vec2(1.),fract(p));
+            vec2 c = floor(p);
+            float n = mix(mix(fxRand(c,1.),fxRand(c+vec2(1,0),1.),f.x),
+                          mix(fxRand(c+vec2(0,1),1.),fxRand(c+1.,1.),f.x),f.y);
+            delta[i] = (n-.5)*u_fx_noise;
+            if(u_hasMap != 0){
+                vec2 b = u_fx_blur/vec2(textureSize(u_map,0));
+                float sum = 0.;
+                for(int j=-1;j<=1;j++) for(int k=-1;k<=1;k++)
+                    sum += texture(u_map,fract(p+vec2(j,k)*b)).r;
+                delta[i] += (sum/9.-.5)*u_fx_image;
+            }
+        }
+        vec2 pixel = 1./vec2(textureSize(u_prev,0));
+        v = texture(u_prev,clamp(v_uv+delta*u_fx_strength*pixel,.5*pixel,1.-.5*pixel)).r;
+        isOp = true;
+    }
+    else if (u_kind == 12 || u_kind == 13) {
+        bool outline = u_kind == 13;
+        float threshold = outline ? u_fx_threshold : .5;
         // Radius is in texture pixels. Eight rays bound the sampling cost.
         float radius = clamp(u_bevelRadius, 0.0, 32.0);
-        bool inside = prev >= 0.5;
+        if(outline) radius = min(33.,ceil(u_fx_width+u_fx_blur)+1.);
+        bool inside = prev >= threshold;
         float distanceToEdge = radius;
         vec2 texel = 1.0 / vec2(textureSize(u_prev, 0));
         for (int ray = 0; ray < 8; ray++) {
@@ -841,7 +920,7 @@ void main() {
                 float distance = float(step) - 0.5;
                 if (distance >= min(radius, distanceToEdge)) break;
                 vec2 uv = clamp(v_uv + direction * texel * float(step), texel * 0.5, 1.0 - texel * 0.5);
-                if ((texture(u_prev, uv).r >= 0.5) != inside) {
+                if ((texture(u_prev, uv).r >= threshold) != inside) {
                     distanceToEdge = distance;
                     break;
                 }
@@ -849,6 +928,17 @@ void main() {
         }
         float signedDistance = inside ? distanceToEdge : -distanceToEdge;
         v = radius > 0.0 ? smoothstep(-radius, radius, signedDistance) : prev;
+        if(outline) {
+            float w = u_fx_placement == 0. ? .5*u_fx_width : u_fx_width;
+            float feather = max(.001,u_fx_blur);
+            v = 1.-smoothstep(w-feather,w+feather,distanceToEdge);
+            if((inside && u_fx_placement == 2.) || (!inside && u_fx_placement == 1.)) v = 0.;
+            v = pow(v,u_fx_profile);
+        } else if(radius>0.) {
+            if(u_fx_direction == 1.) v = smoothstep(0.,radius,signedDistance);
+            if(u_fx_direction == 2.) v = smoothstep(-radius,0.,signedDistance);
+            v = pow(v,u_fx_curve);
+        }
         isOp = true;
     }
     else if (u_kind == 11) {v=prev*texture(u_map,v_uv).b;isOp=true;}
@@ -1292,6 +1382,7 @@ uniform vec3 u_campos;
 uniform int u_mode;   // strata.renderer.DISPLAY_MODES
 uniform float u_exposure;
 uniform int u_useAO;
+uniform float u_heightAO,u_metalFloor;
 uniform float u_emissiveIntensity;
 uniform int u_alphaTest;
 uniform vec3 u_bmin, u_bmax;
@@ -1311,11 +1402,26 @@ void main() {
     vec3 N = normalize(T * tn.x + B * tn.y + Ng * tn.z);
     vec4 c = texture(u_texC, v_uv);
     if (u_mode == 23) {
-        o = vec4(validateAlbedo(c.rgb), 1.0);
+        vec3 reflectance = u_linearAlbedo == 1 ? c.rgb : srgb2lin(c.rgb);
+        bool lowMetal = texture(u_texR,v_uv).g >= .5 && max(max(reflectance.r,reflectance.g),reflectance.b)<u_metalFloor;
+        o = vec4(lowMetal ? vec3(0.,1.,1.) : validateAlbedo(c.rgb), 1.0);
         return;
     }
     vec4 rmh = texture(u_texR, v_uv);
-    float ao = u_useAO == 1 ? texture(u_ao, v_uv).r : 1.0;
+    float ao = (u_useAO == 1 || u_mode == 7) ? texture(u_ao, v_uv).r : 1.0;
+    if (u_heightAO>0. && (u_mode==0 || u_mode==7)) {
+        vec2 px=1./vec2(textureSize(u_texR,0));
+        float occlusion=0.;
+        for(int i=0;i<8;i++){
+            float a=float(i)*.78539816;
+            vec2 d=vec2(cos(a),sin(a))*px;
+            float rise=0.;
+            for(int j=1;j<=4;j++)
+                rise=max(rise,(texture(u_texR,v_uv+d*float(j)).b-rmh.b)/float(j));
+            occlusion+=rise;
+        }
+        ao*=exp(-u_heightAO*occlusion/8.);
+    }
     if (u_mode == 18) { o = vec4(N * 0.5 + 0.5, 1.0); return; }
     vec3 V = normalize(u_campos - v_pos);
     if (u_alphaTest == 1 && rmh.a < 0.5 && u_mode == 0) discard;
@@ -1326,7 +1432,7 @@ void main() {
     if (u_mode == 4) { o = vec4(vec3(rmh.b), 1.0); return; }
     if (u_mode == 5) { o = vec4(texture(u_texN, v_uv).rgb, 1.0); return; }
     if (u_mode == 6) { o = vec4(vec3(texture(u_maskPrev, v_uv).r), 1.0); return; }
-    if (u_mode == 7) { o = vec4(vec3(texture(u_ao, v_uv).r), 1.0); return; }
+    if (u_mode == 7) { o = vec4(vec3(ao), 1.0); return; }
     if (u_mode == 8) { o = vec4(vec3(texture(u_curv, v_uv).r), 1.0); return; }
     if (u_mode == 9) {
         vec2 g = floor(v_uv * 16.0);

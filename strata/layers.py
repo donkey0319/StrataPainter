@@ -87,17 +87,23 @@ class Projection:
     axis: int = 1                 # planar / cylindrical axis
     repeat_meters: float = 0.0     # planar/tri-planar physical period; zero uses ordinary scale
     warp: list | None = None      # four destination UV corners
+    interior: list | None = None
     decal: bool = False           # clip the projection outside its unit square
 
 
 # effect kinds: mask-side and content-side
 MASK_EFFECTS = ["fill", "generator", "levels", "invert", "blur", "color_select", "anchor",
-                "mesh_map", "threshold", "paint", "graph", "mask_anchor", "bevel"]
+                "mesh_map", "threshold", "paint", "graph", "mask_anchor", "bevel", "outline", "distort", "scratches", "tiles"]
 CONTENT_EFFECTS = ["hsl", "levels", "invert", "blur", "brightness_contrast", "anchor", "graph"]
 
 EFFECT_DEFAULTS = {
     "mask_anchor": {"name": "Mask anchor"},
     "bevel":      {"radius": 4.0},
+    "outline": {"width": 4., "threshold": .5, "placement": 0, "blur": .5, "profile": 1.},
+    "distort": {"strength": 8., "tiling": 4., "blur": 0., "noise": 1., "image": 1., "map": None},
+    "scratches": {"count": 32., "length": .3, "scale": 1., "width": .002, "seed": 1.},
+    "tiles": {"columns": 12., "rows": 12., "scale": .95, "pattern": 0, "rotation": 0.,
+              "flip": 0., "offset": 0., "variation": 0., "seed": 1., "map": None},
     "paint":      {"initial": 0.0},
     "fill":       {"value": 1.0, "map": None, "proj": None},
     "generator":  {"gen": None},
@@ -160,6 +166,7 @@ class Effect:
         for k, v in self.params.items():
             p[k] = asdict(v) if isinstance(v, (MaskGen, Projection)) else copy.deepcopy(v)
             if isinstance(v,Projection):
+                if v.interior is None:p[k].pop("interior",None)
                 if v.warp is None:p[k].pop("warp",None)
                 if not v.decal:p[k].pop("decal",None)
         return {"kind": self.kind, "enabled": self.enabled, "blend": self.blend,
@@ -266,6 +273,7 @@ class Layer:
             d.pop("raster_res", None)
         d["gen"] = asdict(self.gen)
         d["proj"] = asdict(self.proj)
+        if self.proj.interior is None:d["proj"].pop("interior",None)
         if self.proj.warp is None:d["proj"].pop("warp",None)
         if not self.proj.decal:d["proj"].pop("decal",None)
         if not self.proj.repeat_meters:
@@ -321,6 +329,12 @@ def bind_anchor_references(layers):
                 names.setdefault(effect.params["name"], []).append(effect.pid)
     for index, layer in enumerate(ordered):
         for effect in layer.mask_effects:
+            height = effect.params.get("height_pid")
+            if effect.kind == "generator" and height:
+                if height not in definitions:
+                    diagnostics.append(f"Height anchor: missing source {height}")
+                elif definitions[height][0] >= index:
+                    diagnostics.append("Height anchor: forward or cyclic source")
             if effect.kind != "anchor" and not (effect.kind == "generator" and effect.params.get("micro_normal")):
                 continue
             source = effect.params.get("source_pid")
@@ -359,6 +373,9 @@ def renew_persistent_ids(layers):
     for layer in ordered:
         for effect in layer.effects + layer.mask_effects:
             source = effect.params.get("source_pid")
+            height = effect.params.get("height_pid")
+            if height in mapping:
+                effect.params["height_pid"] = mapping[height]
             if source in mapping:
                 effect.params["source_pid"] = mapping[source]
     return layers

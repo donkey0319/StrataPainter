@@ -1,5 +1,7 @@
 # StrataPainter implementation status
 
+See the [YouTube feature tracker](YOUTUBE_FEATURE_TRACKER.md) for implementation and outstanding qualification by audit ID.
+
 Execution started October 25, 2026; T00–T04 integration completed October 26, 2026. T05 integration completed October 27, 2026. The implementation plan and capability review remain the baseline specifications. Verification below describes this local Windows/RTX 4050 environment, not all supported platforms.
 
 | Package | Owner | Status | Scope and evidence |
