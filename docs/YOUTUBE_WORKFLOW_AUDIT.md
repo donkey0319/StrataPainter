@@ -1,5 +1,7 @@
 # Substance Painter workflows on YouTube
 
+For ProductionCrate's weathered car, see the [implementation tickets and frame log](WEATHERED_CAR_IMPLEMENTATION_HANDOFF.md).
+
 For J Hill's helmet workflow, see the [frame-based effect audit](HELMET_EFFECT_AUDIT.md).
 
 December 14, 2026 · StrataPainter baseline `e629944`

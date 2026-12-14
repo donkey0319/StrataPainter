@@ -1,5 +1,7 @@
 # YouTube feature tracker
 
+The [weathered car handoff](WEATHERED_CAR_IMPLEMENTATION_HANDOFF.md) tracks proposed C1–C8 separately. Its tickets include additions and regression checks against the E and H work below.
+
 Use the IDs from [workflow audit](YOUTUBE_WORKFLOW_AUDIT.md) (061ca75) and
 [helmet audit](HELMET_EFFECT_AUDIT.md) (c578718). Update these rows when new
 evidence arrives. Check the implemented column before starting another edit.
