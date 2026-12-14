@@ -1,5 +1,7 @@
 # Painter compatibility workspace: implementation and remaining scope
 
+See the [YouTube workflow audit and proposed edits](YOUTUBE_WORKFLOW_AUDIT.md) for stitching, wear, outlines and ribbons.
+
 November 2, 2026. Companion to [the UX reference](SUBSTANCE_PAINTER_UX_REFERENCE.md).
 This is an implementation increment, not certification of full Substance Painter parity.
 
