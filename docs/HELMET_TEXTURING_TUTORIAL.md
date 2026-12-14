@@ -1,5 +1,7 @@
 # Helmet texturing workflow reference for StrataPainter
 
+**Playback follow-up, December 14, 2026.** See the [frame-based effect audit](HELMET_EFFECT_AUDIT.md) for observed settings, smart-mask stacks, current coverage and prioritized edits. The evidence note below describes the original chapter review.
+
 J Hill textures a sci-fi helmet modeled by Breki Thor in *How to TEXTURE EVERYTHING in Substance Painter*. Use this reference to find the relevant part of the tutorial, identify the Substance 3D Painter (SP) operation, and locate the StrataPainter behavior to reproduce or extend. [Original tutorial](https://www.youtube.com/watch?v=GvjfkhCW3aM) · [Artist's project page](https://www.characterclass.com/helmet)
 
 **Evidence.** Chapter names and start times come from the original upload's description retrieved with Moli 1.1.21. The operation inventory uses the published breakdown linked to that upload. YouTube returned an empty caption response and rejected the transcript request. The video timeline has not been reviewed shot by shot. Rows marked **Chapter** identify an artist-authored chapter and give an implementation mapping to verify during playback. Rows marked **Reported** describe corroborated operations, with chapter links serving as navigation rather than exact action timecodes. Tool names, parameter values and click sequences beyond the cited evidence require playback verification. [CGWORLD breakdown](https://cgworld.jp/flashnews/01-202604-SP-Texturing.html)

@@ -1,5 +1,7 @@
 # Substance Painter workflows on YouTube
 
+For J Hill's helmet workflow, see the [frame-based effect audit](HELMET_EFFECT_AUDIT.md).
+
 December 14, 2026 · StrataPainter baseline `e629944`
 
 Start with **E1** for precise placement and **E2** for outlines. Both improve multiple steps in the two path tutorials. **E3** addresses the missing input in the artist's wear workflow. Priorities reflect the cost of reproducing these examples, not a survey of usage frequency.
