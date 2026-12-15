@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""One-command verification gate for agents and CI.
+
+Static checks (always run, stdlib only, nothing in the repo is imported):
+  1. syntax        - every Python source compiles
+  2. boundaries    - ImGui is imported only by strata/app.py and strata/ui/*
+                     (docs/README.md invariant: engine/rendering never import ImGui)
+  3. doc links     - relative Markdown links in README/AGENTS/docs resolve
+  4. format version- projectio.VERSION matches what README and docs/README claim
+  5. ai docs       - every doc named in strata/ai_tools.py DOCS exists
+  6. code map      - modules named in docs/README.md exist under strata/
+
+Local suite: if tests/qualify.py exists (it is git-ignored and stays local),
+it is run with the requested lanes in --development mode. The documented
+feature_check.py low-flow baseline failure is expected there; see
+docs/TESTING.md. Use --static to skip the local suite (CI does this).
+
+Usage:
+  python tools/verify.py                 # static checks + local cpu lane
+  python tools/verify.py --static        # static checks only
+  python tools/verify.py --lanes gpu ui  # static + those local lanes
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FAILURES: list[str] = []
+
+
+def report(name: str, problems: list[str]) -> None:
+    if problems:
+        FAILURES.extend(f"{name}: {p}" for p in problems)
+        print(f"FAIL {name}")
+        for problem in problems:
+            print(f"     {problem}")
+    else:
+        print(f"PASS {name}")
+
+
+def python_sources() -> list[Path]:
+    sources = sorted((ROOT / "strata").rglob("*.py"))
+    sources += sorted((ROOT / "examples").glob("*.py"))
+    sources += sorted((ROOT / "tools").glob("*.py"))
+    sources += [ROOT / "run.py", ROOT / "run_batch.py"]
+    return [p for p in sources if p.exists()]
+
+
+def check_syntax(sources: list[Path]) -> None:
+    problems = []
+    for path in sources:
+        try:
+            compile(path.read_text(encoding="utf-8"), str(path), "exec")
+        except SyntaxError as error:
+            problems.append(f"{path.relative_to(ROOT)}: {error}")
+    report("syntax", problems)
+
+
+def check_boundaries(sources: list[Path]) -> None:
+    problems = []
+    for path in sources:
+        rel = path.relative_to(ROOT)
+        if rel == Path("strata/app.py") or rel.parts[:2] == ("strata", "ui"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            if any(name.split(".")[0] == "imgui_bundle" for name in names):
+                problems.append(f"{rel} imports imgui_bundle outside app/ui")
+    report("import boundaries", problems)
+
+
+def check_doc_links() -> None:
+    problems = []
+    docs = [ROOT / "README.md", ROOT / "AGENTS.md", *sorted((ROOT / "docs").rglob("*.md"))]
+    for doc in docs:
+        text = doc.read_text(encoding="utf-8", errors="replace")
+        for match in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", text):
+            url = match.group(1).strip().split("#")[0]
+            if not url or "://" in url or url.startswith("mailto:"):
+                continue
+            if not (doc.parent / url).exists():
+                problems.append(f"{doc.relative_to(ROOT)} -> {url}")
+    report("doc links", problems)
+
+
+def check_format_version() -> None:
+    problems = []
+    projectio = (ROOT / "strata/projectio.py").read_text(encoding="utf-8")
+    match = re.search(r"^VERSION\s*=\s*(\d+)", projectio, re.M)
+    if not match:
+        report("format version", ["VERSION not found in strata/projectio.py"])
+        return
+    version = int(match.group(1))
+    for doc in (ROOT / "README.md", ROOT / "docs/README.md"):
+        text = doc.read_text(encoding="utf-8", errors="replace")
+        for claim in re.finditer(r"VERSION`?\s+is\s+(\d+)", text):
+            if int(claim.group(1)) != version:
+                problems.append(
+                    f"{doc.relative_to(ROOT)} says VERSION is {claim.group(1)}, code says {version}")
+        for claim in re.finditer(r"accept v1[-\u2013]v(\d+)", text):
+            if int(claim.group(1)) != version:
+                problems.append(
+                    f"{doc.relative_to(ROOT)} says readers accept up to v{claim.group(1)}, "
+                    f"code VERSION is {version}")
+    report("format version", problems)
+
+
+def check_ai_docs() -> None:
+    problems = []
+    tree = ast.parse((ROOT / "strata/ai_tools.py").read_text(encoding="utf-8"))
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "DOCS" for t in node.targets):
+            names = [n.value for n in ast.walk(node)
+                     if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                     and re.fullmatch(r"[A-Z_]+", n.value)]
+    if not names:
+        problems.append("DOCS names not found in strata/ai_tools.py")
+    for name in names:
+        if not (ROOT / "docs" / f"{name}.md").exists():
+            problems.append(f"docs/{name}.md named in ai_tools DOCS does not exist")
+    report("ai docs", problems)
+
+
+def check_code_map() -> None:
+    problems = []
+    text = (ROOT / "docs/README.md").read_text(encoding="utf-8", errors="replace")
+    for name in sorted(set(re.findall(r"`([\w/]+\.py)`", text))):
+        if name.startswith("tests/"):
+            continue
+        if (not (ROOT / "strata" / name).exists() and not (ROOT / name).exists()
+                and not any((ROOT / "strata").rglob(Path(name).name))):
+            problems.append(f"docs/README.md names {name}, not found under strata/")
+    report("code map", problems)
+
+
+def run_local_suite(lanes: list[str]) -> int:
+    qualify = ROOT / "tests/qualify.py"
+    if not qualify.exists():
+        print("SKIP local suite (tests/qualify.py not present; it stays local)")
+        return 0
+    out = ROOT / ".artifacts" / "verify"
+    command = [sys.executable, str(qualify), "--out", str(out),
+               "--lanes", *lanes, "--development"]
+    print(f"RUN  local suite lanes={','.join(lanes)} (known baseline: "
+          "feature_check low-flow, see docs/TESTING.md)")
+    return subprocess.run(command, cwd=ROOT).returncode
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--static", action="store_true",
+                        help="static checks only; skip the local test suite")
+    parser.add_argument("--lanes", nargs="+", default=["cpu"],
+                        choices=["cpu", "gpu", "ui", "asset", "performance"],
+                        help="local suite lanes (default: cpu)")
+    args = parser.parse_args()
+
+    sources = python_sources()
+    check_syntax(sources)
+    check_boundaries(sources)
+    check_doc_links()
+    check_format_version()
+    check_ai_docs()
+    check_code_map()
+
+    local_rc = 0 if args.static else run_local_suite(args.lanes)
+
+    if FAILURES or local_rc:
+        print(f"\nVERIFY FAILED ({len(FAILURES)} static problem(s)"
+              + (f", local suite exit {local_rc}" if local_rc else "") + ")")
+        return 1
+    print("\nVERIFY PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

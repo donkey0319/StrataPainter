@@ -17,6 +17,7 @@ Honor narrower instructions such as `audit only` or a timestamp range. A link in
 
 ## Repository rules
 
+- Before claiming a task is done, run `python tools/verify.py` (static gate plus the local cpu lane when `tests/` is present; add `--lanes gpu ui` for GPU/UI changes). CI runs the same static gate plus ruff. A red verify means not done; the only expected failure is the documented feature_check low-flow baseline inside the local suite.
 - Standing authorization: after each coherent task that changes files, run focused checks, inspect the diff, commit with a descriptive message and push the current branch to its upstream (publish to origin with tracking if none). Do not ask for routine commit/push confirmation.
 - Inspect Git status before editing. Preserve unrelated staged, unstaged and untracked work, including other agents' work. Stage only your task's files unless told otherwise. Never reset, clean, force-push or rewrite history.
 - Never add `tests/`, `.artifacts/`, environments, caches, credentials or builds to Git. `tests/` stays ignored; do not restore public test CI.

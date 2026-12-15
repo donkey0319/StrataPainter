@@ -178,7 +178,7 @@ are replaced. Larger exports regenerate supported native paint and procedural co
 legacy raster bases and clone/smudge checkpoints are resampled. See [native paint operations](docs/PAINT_OPERATIONS.md).
 See [export behavior](docs/EXPORT.md).
 
-Native raster projects use v3/v4/v5, managed color uses v6, native paint journals use v7, and physical material repeat uses v8; earlier projects remain readable.
+Project files use format versions up to v16; saves use the lowest version their features need and readers accept v1–v16 (see the version table in [docs/README.md](docs/README.md)).
 Independent mask paint remains v4 when no native journal is present. **Save Portable Project** embeds referenced images,
 stencils, alphas, environments and file-based high-poly sources. Saves are atomic, with backups controlled in
 **Settings > Project protection**. The same settings control automatic recovery snapshots, which keep the

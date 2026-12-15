@@ -1,0 +1,10 @@
+# Lint gate for agents and CI. Deliberately narrow to start: syntax errors and
+# pyflakes findings that indicate real bugs (undefined names, bad format
+# strings). Widen `select` gradually as the codebase is cleaned up; do not
+# turn on style rules that would produce a mass-reformat diff.
+[tool.ruff]
+target-version = "py312"
+exclude = ["tests", ".venv", ".artifacts"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
