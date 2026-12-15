@@ -2,7 +2,7 @@
 
 F3 opens the 2D view; F1 shows split views and F4 swaps their sides. Left-drag
 paints the active texture set. Middle-drag pans and the wheel zooms. Viewport >
-UV wireframe toggles the active set's wire overlay. All sixteen display modes
+UV wireframe toggles the active set's wire overlay. All display modes (`DISPLAY_MODES`)
 include their corresponding channels or mesh-map diagnostics; Material is a flat
 base-color inspection in 2D rather than a lit surface. The cursor uses the same
 coordinate mapping and size calculation as brush evaluation.

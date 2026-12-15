@@ -2,7 +2,7 @@
 
 The Export Textures dialog uses the same validated output manifest as the writer. Its preview lists every selected texture set and output filename, including the resolved format, depth and resolution. Export is disabled when a template or selection cannot produce valid distinct files.
 
-Choose a stock template, select texture sets and output maps, and set format, depth, size and padding overrides. The default is Unreal Engine Packed; Unity URP/HDRP, Blender, Arnold, glTF-style maps and separate channels are also available. These templates create texture maps, not complete scenes or material graphs in those applications.
+Choose a stock template, select texture sets and output maps, and set format, depth, size and padding overrides. The default is Unreal Engine (Packed). The stock list (`OUTPUT_TEMPLATES`) also has Document channels + Normal + AO (with or without alpha), Unity URP and HDRP, glTF PBR Metal Roughness, Blender (Principled BSDF), Sketchfab, Arnold (AiStandard), PBR Specular Glossiness, Mesh maps and three legacy Strata templates. `$workflow` (`workflow_template`) derives outputs from the active shader workflow. These templates create texture maps, not complete scenes or material graphs in those applications.
 
 The dialog has **Export settings**, **Output templates**, and **List of exports** tabs. Output templates provides a visual output/component editor with source selection and dragging; Apply validates and updates the same manifest preview. The advanced JSON editor remains in Export settings. Successful and failed writes remain visible in List of exports.
 
@@ -51,7 +51,7 @@ All tile outputs appear in the material JSON. Planning validates collisions and
 the writer rejects stale tile layouts. Evaluation streams one tile at a time;
 higher-resolution output replays native tile dabs and resamples imported bases.
 The same staged publication and rollback rules apply to the whole tile batch.
-Tiled desktop authoring UI remains pending; see architecture/TILES.md.
+The desktop **Material tiles** window enables tiles and browses/paints them; tiled clone, smudge and quick mask remain unavailable. See architecture/TILES.md.
 
 T19 adds genuine mesh/material delivery separately from these map templates:
 portable Blender bundles, automatic target node setup, real GLB mesh/material

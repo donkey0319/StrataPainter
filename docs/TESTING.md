@@ -1,16 +1,16 @@
 # Testing
 
-`tests/` and `.artifacts/` are local and git-ignored. Never add them to the index or restore test CI. Public CI (`.github/workflows/checks.yml`) runs ruff, the static gate in `tools/verify.py --static`, source compilation and packaging-recipe parsing; it does not run the local suite. `release.yml` builds on `v*` tags; do not tag.
+`tests/` and `.artifacts/` are local and git-ignored. Never add them to the index or restore test CI. Public CI (`.github/workflows/checks.yml`) runs ruff, mypy, the static gate in `tools/verify.py --static`, source compilation and packaging-recipe parsing; it does not run the local suite. `release.yml` builds on `v*` tags; do not tag.
 
 ## Environment
 
-- Use `.venv/Scripts/python.exe` (CPython 3.13, ModernGL). It is based on Windows Store Python and may need approved unsandboxed execution; a launch failure there is an access problem, not missing dependencies.
+- Use `.venv/Scripts/python.exe` (the local venv is CPython 3.12 from python.org with ModernGL 5.13; CI covers 3.12 and 3.13). A launch failure under a sandbox is an access problem, not missing dependencies.
 - GPU/UI checks need an OpenGL 3.3 context. Never report a GPU check as passed if it did not run.
 - Write outputs to a fresh task-local folder under `.artifacts/`. Do not touch the user's asset shelf, settings or source assets. Do not install dependencies to run tests.
 
 ## Running checks
 
-Start with the one-command gate: `python tools/verify.py` runs the static checks (syntax, import boundaries, doc links, format-version, code-map and dependency consistency) and then the local cpu lane when `tests/` is present. `--static` skips the local suite (CI runs this plus ruff and mypy, configured in `pyproject.toml`, with tool versions pinned in `requirements-dev.txt`); `--lanes gpu ui` adds those lanes. Nothing is done while verify is red, apart from the known baseline failure below inside the local suite.
+Start with the one-command gate: `python tools/verify.py` runs the static checks (syntax, import boundaries, doc links, format version, AI doc names, code map and dependency consistency) and then the local cpu lane when `tests/` is present. `--static` skips the local suite (CI runs this plus ruff and mypy, configured in `pyproject.toml`, with tool versions pinned in `requirements-dev.txt`); `--lanes gpu ui` adds those lanes. Nothing is done while verify is red, apart from the known baseline failure below inside the local suite.
 
 Runtime dependencies in `requirements.txt` carry upper bounds; dev tools are pinned exactly. Before a release, freeze the qualified environment (`pip freeze` from the verified `.venv`) and record it with the release evidence, and bump bounds or pins only in their own change after local qualification. The mypy gate is incremental: `pyproject.toml` lists the modules it checks, and that list only grows as modules are annotated.
 

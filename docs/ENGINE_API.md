@@ -23,14 +23,14 @@ eng.update(); eng.update_view(w, h); eng.render((x, y, w, h))
 | `move_layers_to(layers, parent=None, index=None)` | Atomically move an ordered forest within the active set, preserving order and avoiding cycles. One stack undo; insertion index is measured before removing the moving roots. |
 | `export_settings` / `set_properties(eng, export_settings=configuration)` | Bounded, validated export metadata with undo and modified-state tracking; optional schema v14. Loading never exports. See EXPORT.md. |
 | `set_resolution(res, ts_index=None, rebake=True)` | Regenerate supported native paint; resample raster bases; stage maps/compositor before publishing. Failure retains live storage/history; success clears GPU undo history but retains the journal. `rebake=False` resamples cached maps. Shared rasters retain canonical storage. |
-| `rebake(settings: BakeSettings, ts_index=None)` | Re-run mesh-map baking. `BakeSettings` fields: `ao_samples, ao_max_distance, ao_spread, ground_plane, ground_offset, thickness_max_distance, id_source, dilation, curv_from_normal, ...` (`id_source` indexes `baker.ID_SOURCES`) |
+| `rebake(settings=None, ts_index=None, progress=None, all_sets=False)` | Re-run mesh-map baking (`None` keeps the current `BakeSettings`). `BakeSettings` fields: `ao_samples, ao_max_distance, ao_spread, ground_plane, ground_offset, thickness_max_distance, id_source, dilation, curv_from_normal, ...` (`id_source` indexes `baker.ID_SOURCES`) |
 | `add_authored_path(points, kind='path', width=.04, name=None)` / `add_text(text, font, name=None)` | Create editable fill-material objects with surface anchors or portable fonts. `set_authored` and `set_path_point` use property undo; see AUTHORED_OBJECTS.md. |
 | `continue_import(max_dabs=150000, per_layer=40000, progress=None)` | Resume a saved whole-stroke Painter replay checkpoint after target validation; see PROCEDURAL_IMPORTS.md for import budgets, source reports and native graph effects. |
 | `set_bake_correction(kind, layer=None)` | Bind/clear an active material paint layer as raw ray-direction or distance data; undoable. Advanced BakeSettings and optional v10 storage are documented in ADVANCED_BAKING.md. |
-| `set_high_poly(paths_or_meshes, ts_index=None, all_sets=True, front=0.02, rear=0.02)` | High → low bake (normal, height, ID) via GPU ray casting. The high-poly mesh doesn't need UVs. |
+| `set_high_poly(sources, ts_index=None, all_sets=True, front=None, rear=None, progress=None)` | High → low bake (normal, height, ID) via GPU ray casting from paths or meshes. `front`/`rear` set the cage distances as a fraction of mesh size (BakeSettings default 0.02); `None` keeps the current value. The high-poly mesh doesn't need UVs. |
 | `assign_mesh_map(key, path, interpretation='data', ts_index=None, set_pid=None)` | Assign a validated, resolution-matched external map through the native BakeSet interface; undoable and portable. `path=None` clears/rebakes. |
 | `set_environment(path_or_none)` | Load or clear an environment transactionally; failed loads preserve the previous image. |
-| `save(path, portable=False, backups=0)` / `load(path)` | Raster v3/v4/v5, managed v6, native journals v7, physical material repeat v8, material tiles v9, advanced bake controls v10, native graphs/import reports/continuation v11, authored objects/warp/decal v12, optional user/shader workflows v13; earlier versions remain readable. Atomic saves and staged restoration preserve resources/bakes. |
+| `save(path, portable=False, backups=0)` / `load(path)` | Raster v3/v4/v5, managed v6, native journals v7, physical material repeat v8, material tiles v9, advanced bake controls v10, native graphs/import reports/continuation v11, authored objects/warp/decal v12, optional user/shader workflows v13, saved export settings v14, mask anchors/bevel/shape mask effects/micro normals v15, final authored coverage capture v16; earlier versions remain readable. Atomic saves and staged restoration preserve resources/bakes. |
 | `set_resource_color_space(path, space)` | Managed-only undoable immutable-image interpretation: `None` (automatic), `'srgb'` or `'linear'`. Data channels bypass it. See architecture/COLOR.md. |
 | `journal`, `evaluation_report` | Native operation nodes/heads survive GPU history eviction. Larger export and resolution changes regenerate supported native paint; raster bases/checkpoints are resampled. See PAINT_OPERATIONS.md. |
 | `strata.geometry.reimport.prepare(eng, mesh_or_path, mapping=None, max_distance=None)` | Staged geometry/bake/native-paint revision with `.report`, `.commit()` and `.cancel()`. Commit writes a portable pre-reimport checkpoint; see MESH_REVISIONS.md. |
@@ -53,7 +53,8 @@ and optionally `tri_material` + `material_names` (texture sets) and `parts` + `p
 ## Layer tree (`strata/stack/layers.py`)
 
 Editable `Layer` fields (use `set_property` / `set_properties` for undo and cache invalidation):
-`name, visible, opacity, blend, chan_blend[7], chan_opacity[7], enabled[7], color, rough, metal, height, normal, emissive, opac, gen (MaskGen), proj (Projection), maps, effects, mask_effects, children, expanded`.
+`name, visible, opacity, blend, hblend, chan_blend[7], chan_opacity[7], enabled[7], color, rough, metal, height, normal, emissive, opac, variation, bump, var_scale, seed, maps, user_channels, authored, proj (Projection), mask_enabled, gen (MaskGen), part_mask, effects, mask_effects, children, expanded`.
+`kind` (`fill`/`paint`/`group`), `has_mask` and `raster_res` change through engine operations, not property edits.
 
 Use engine tree/effect operations for membership changes. `expanded` is session UI state. Persistent `pid` values on layers, effects and texture sets survive save/load; runtime integer `uid` remains a UI handle. See [transaction contracts](TRANSACTIONS.md).
 
@@ -164,16 +165,19 @@ controllers. See [UV painting](UV_PAINTING.md) for overlap, background and tool 
 ## Viewport
 
 `eng.renderer.mode` → `renderer.DISPLAY_MODES` (Material, Base Color, …, Layer Mask, AO, Curvature,
-UV Checker, Emissive, Opacity, Thickness, ID, World Space Normal, Position).
+UV Checker, Emissive, Opacity, Thickness, ID, World Space Normal, Position, Baked Tangent Normal,
+Baked Height, Shaded World Normal, User Channel, Specular F0, Shader Roughness, Clearcoat,
+Albedo validation).
 `eng.renderer.load_environment(path_to_hdr_or_exr)`, `renderer.emissive_intensity`, `renderer.alpha_test`,
-`eng.camera` (`orbit`, `ortho`, `to_dict`). 2D view: `eng.render_2d(rect, channel, zoom, pan, ts_index)`.
+`eng.camera` (`orbit`, `ortho`, `to_dict`). 2D view: `eng.render_2d(rect, channel='color', zoom=1.0, pan=(0, 0), ts_index=None, wire=False)`.
 
 ## Export (`strata/output/exporter/`)
 
 ```python
 exporter.export_textures(eng, folder, template="Unreal Engine (Packed)", file_format=None,
-                         depth=None, size=None, padding="infinite", texture_sets=None,
-                         shader_json=False, overrides=None)   # -> list of written paths
+                         depth=None, size=None, padding="infinite", dilation=16,
+                         texture_sets=None, project=None, shader_json=False,
+                         overrides=None)   # -> list of written paths
 ```
 
 * `OUTPUT_TEMPLATES` — Painter's stock templates (Document channels, Unreal, Unity URP/HDRP, Blender,
@@ -181,7 +185,7 @@ exporter.export_textures(eng, folder, template="Unreal Engine (Packed)", file_fo
   `{"maps": [{"name": "$mesh_$textureSet_ORM", "r": "ao", "g": "roughness", "b": "metallic", "format": "png", "depth": "8"}]}`;
   sources are listed in `SOURCES`. `save_template / load_template` read and write JSON.
 * `PADDING`: none, infinite, dilation_transparent, dilation_background, dilation_diffusion.
-* Formats (`imageio.FORMATS`): PNG 8/16, TGA, TIFF 8/16/32f, JPEG, BMP, WebP, EXR 16f/32f, HDR, PFM.
+* Formats (`imageio.FORMATS`, `8d` = 8-bit dithered): PNG 8/8d/16, TGA, JPEG, BMP and WebP 8/8d, TIFF 8/8d/16/32f, EXR 16f/32f, HDR and PFM 32f.
   `imageio.read_image / write_image` are usable on their own (the import agent can use `read_image`
   for EXR/HDR/16-bit inputs).
 * `export_mesh(eng, path)` writes an OBJ with one group per texture set.
@@ -209,7 +213,7 @@ MaterialTiles.cached_evaluation leases native-precision render outputs separatel
 from display thumbnails; Engine.render_materials streams them into the bound
 target with global picking and tile-local image sampling. See architecture/TILES.md
 for viewport LOD, budgets and incomplete live-tool support.
-Explicit tiled saves use v9 (optional bake/procedural/authored features activate v10–v13); independent mask paint without a journal remains v4.
+Explicit tiled saves use v9 (optional bake/procedural/authored and later features activate v10 and up); independent mask paint without a journal remains v4.
 Tile limits are listed at the end of architecture/TILES.md.
 Tile evaluation derives height normals using sequential neighboring evaluations
 and narrow height/coverage/world-position strips. Covered locally continuous
@@ -266,8 +270,8 @@ API. See EXTENSIONS.md for exact signatures, ownership and error contracts.
 ## Live AI tools
 
 `strata.ai.tools.StrataTools(engine, capture=None, on_save=None)` exposes a bounded
-provider-independent tool contract over the native engine. `specifications()`
-returns MCP-compatible schemas; `call(name, arguments)` validates and executes
+provider-independent tool contract over the native engine. The module-level
+`strata.ai.tools.specifications()` returns MCP-compatible schemas; `call(name, arguments)` validates and executes
 on the owning engine thread. File output defaults to disabled (`allow_output`).
 The desktop queues external calls onto that thread and provides viewport capture
 and successful-save destination callbacks. See [AI_ASSISTANT.md](AI_ASSISTANT.md)

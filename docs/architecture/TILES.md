@@ -196,7 +196,7 @@ assign_tile_sequence(layer, channel, paths, ts_index=None) assigns an explicit
 dictionary of integer UDIM numbers to image paths on a fill layer. Channel enable
 state stays in the shared layer definition. None removes an override. Assignment
 is one undoable edit and preloads existing images before publication. Missing and
-unassigned addresses are returned by sequence_diagnostics(); assigning an address
+unassigned addresses are returned by the material's `MaterialTiles.sequence_diagnostics()`; assigning an address
 outside this material rejects. Evaluation of an enabled sequence channel requires
 the selected tile's image and a successful decode/upload; it cannot silently fall
 back to a constant. Sequences use tile-local image UVs and the layer's projection.

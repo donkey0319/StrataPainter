@@ -71,9 +71,9 @@ coordinates, or meters. Source export reverses the saved normalization transform
 meter export additionally applies the declared unit. UVs/normals/material groups
 remain intact. Meter delivery rejects unspecified units before writing.
 
-API: strata.geometry.uvprep.prepare_mesh(mesh, settings, source_unit=None) returns a new
-mesh; uv_status(mesh) reports valid triangles. new_project accepts uv_settings
-and source_unit. export_mesh(engine, path, coordinates='normalized') also accepts
+API: strata.geometry.uvprep.prepare_mesh(mesh, uv_settings=None, source_unit=None) returns
+a new mesh; uv_status(mesh) reports valid triangles. new_project accepts uv_settings
+and source_unit. strata.output.exporter.export_mesh(engine, path, coordinates='normalized') also accepts
 'source' and 'meters'. UV settings are method ('smart'/'angle'), preserve_valid,
 resolution, padding_px, angle_degrees, rotate and tile_count (default 1, maximum 64).
 The uv_preparation metadata records the actual occupied tiles and selected settings.

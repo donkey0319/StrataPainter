@@ -24,7 +24,8 @@ reference because every layer is separate and checkable:
    with dirty-state and cache invalidation; one slider drag is one history entry.
 5. UI in `strata/ui/<panel>.py`. When touching a panel still inside a
    `strata/app/` mixin, extract it if the move is bounded; do not grow those mixins.
-6. Actions go in the command registry (`strata/ui/commands.py`) so menus,
+6. Actions go in the command registry (`strata/ui/commands.py`; entries are
+   added in `strata/app/command_table.py`) so menus,
    shortcuts and Ctrl+K search share them.
 7. Cover serialization, undo, texture-set resize, portable save/reopen and
    export. A data field or a reserved shortcut is not a feature.

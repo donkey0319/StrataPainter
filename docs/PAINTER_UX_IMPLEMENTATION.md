@@ -27,7 +27,7 @@ The existing engine, renderer, shader pipeline, ImGui workspace, transaction reg
 
 `UVMapping.rotation` is an optional angle in radians, defaulting to zero for existing records. Its forward/inverse point and vector transforms are shared by painting and display. Native operation records retain the mapping for replay. Reset/Frame UV tiles clears rotation.
 
-Projects that save export settings use **optional schema v14**. Projects without that configuration retain their existing minimum schema. Readers support v1–v14; older Strata releases reject v14 rather than silently dropping the saved configuration. Export settings are bounded, validated, undoable metadata and participate in modified-state tracking. New projects clear them. Portable storage does not change their meaning or trigger filesystem writes on load.
+Projects that save export settings use **optional schema v14**. Projects without that configuration retain their existing minimum schema. Current readers accept v1–v16; older Strata releases reject v14 rather than silently dropping the saved configuration. Export settings are bounded, validated, undoable metadata and participate in modified-state tracking. New projects clear them. Portable storage does not change their meaning or trigger filesystem writes on load.
 
 New modules:
 

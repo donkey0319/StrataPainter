@@ -1,16 +1,17 @@
 # Native project persistence and recovery
 
-Strata saves schema version 3 projects (version 4 when independent mask paint is present) as ZIP archives containing `project.json`,
-`data.npz` and optional content-addressed resource members. Version 1 and version 2
-projects remain readable. Unsupported future versions are rejected before the
-current project is replaced.
+Strata saves projects as ZIP archives containing `project.json`, `data.npz` and
+optional content-addressed resource members. A save uses the lowest schema version
+its features need: v3 for the baseline, up to v16 (see the version table in
+[README](README.md)). The reader accepts v1–v16. Unsupported future versions are
+rejected before the current project is replaced.
 
 Optional schema v14 adds project-owned export configuration: the resolved template,
 destination, selected set identities, map overrides, format/depth, output size and
 padding. Save settings or a successful export records it as undoable document
 metadata. It restores without writing any output. Projects without this optional
-configuration retain their prior minimum version; the current reader supports
-v1–v14. Older readers explicitly reject v14. See EXPORT.md.
+configuration retain their prior minimum version. Older readers explicitly
+reject v14. See EXPORT.md.
 
 Version 4 adds validated per-effect mask-paint arrays. Projects without these
 effects continue to save as v3. See [effect storage and compatibility](EFFECTS.md).
@@ -66,8 +67,8 @@ Relinking accepts resource IDs or known source/resolved paths. Unknown reference
 are errors. Replacements are checked before live paths change: bitmap resources
 must decode and high-poly meshes must parse. The environment is prepared before
 its previous texture is replaced. Relinking marks the project modified and keeps
-existing baked maps; rebaking is a separate explicit operation. It is not yet a
-T03 undo transaction.
+existing baked maps; rebaking is a separate explicit operation. Relinking is one
+undo step; undo restores the previous resource paths.
 
 ## Baked maps and provenance
 
@@ -120,4 +121,4 @@ the recovery snapshot the normal save destination.
 
 ## Limits
 
-Relink is not fully undoable. Portable save cannot embed an already-missing file, and cached high-poly maps cannot reconstruct missing source geometry.
+Portable save cannot embed an already-missing file, and cached high-poly maps cannot reconstruct missing source geometry.

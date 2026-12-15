@@ -21,7 +21,7 @@ All plan packages T00–T19, T21 and T22 are verified locally; T20 (release qual
 ## Open release gates (T20)
 
 - Physical tablet (Windows Ink) check: never run. Procedure in [BRUSHES](BRUSHES.md).
-- Linux/macOS GPU runtime, frozen PyInstaller builds and hosted CI (syntax-only today) are unqualified.
+- Linux/macOS GPU runtime and frozen PyInstaller builds are unqualified. Hosted CI runs only static checks (ruff, mypy, `verify.py --static`, compile and spec parsing), no GPU or UI tests.
 - No release or tag may be created without the owner's request.
 
 ## Backlog

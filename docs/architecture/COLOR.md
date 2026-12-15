@@ -41,9 +41,8 @@ tangent agreement from full PBR lighting equivalence; the latter is not inferred
 Qualification on Windows/RTX 4050 uses OpenColorIO 2.6.0 (optional
 `requirements-managed.txt`) and Blender 5.1.2. `STRATA_BLENDER` selects the
 external executable. No other platform or Blender version was qualified locally.
-Eight CPU/GPU scenarios pass: swatches, linear blending, HDR emission 0–4,
-unchanged data, delivery encoding, interpretation undo, portable v6 reopen,
-native asset profile rejection and missing optional runtime. Seven actual UI
-assertions pass creation, Mikk selection, image controls, undo, reopen and export.
-Native asset profiles are retained; conflicting image interpretations reject
+Qualified scenarios cover swatches, linear blending, HDR emission 0–4, unchanged
+data, delivery encoding, interpretation undo, portable v6 reopen, native asset
+profile rejection, missing optional runtime, and the UI path (creation, Mikk
+selection, image controls, undo, reopen, export). Native asset profiles are retained; conflicting image interpretations reject
 before insertion. Resource thumbnails also receive the display transform.

@@ -10,9 +10,9 @@ Python 3.12 or 3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python r
 | --- | --- | --- |
 | Engine facade (no UI) | `engine/` (`core.py` holds `Engine`; `edits`, `history`, `layerops`, `stroke`, `persistence`, ... are its mixins), `stack/layers.py`, `project/transactions.py`, `project/deltas.py` | [ENGINE_API](ENGINE_API.md), [TRANSACTIONS](TRANSACTIONS.md) |
 | App window, panels, commands | `app/` (`window.py` holds `App`; one mixin module per panel or input area), `ui/*`, `paint/viewinput.py` | [PAINTER_UX_IMPLEMENTATION](PAINTER_UX_IMPLEMENTATION.md) |
-| GLSL | `render/shaders/` | — |
+| GPU helpers, GLSL | `render/gpu.py`, `render/renderer.py`, `render/shaders/` (one module per pipeline stage) | — |
 | Compositing, channels | `stack/compositor/`, `stack/channels.py`, `stack/userchannels.py` | [CHANNELS](CHANNELS.md), [SHADER_WORKFLOWS](SHADER_WORKFLOWS.md) |
-| Fill materials, presets, library | `material/materials.py`, `material/presets.py`, `material/library.py`, `material/materialpreview.py` | [FILL_MATERIALS](FILL_MATERIALS.md), [BAKE_DISPLAY_LIBRARY](BAKE_DISPLAY_LIBRARY.md) |
+| Fill materials, presets, library | `material/materials.py`, `material/presets.py`, `material/library.py`, `material/materialpreview.py`, `ui/material.py`, `ui/native.py` (native shelf) | [FILL_MATERIALS](FILL_MATERIALS.md), [BAKE_DISPLAY_LIBRARY](BAKE_DISPLAY_LIBRARY.md) |
 | Effects, masks, anchors, graphs | `stack/layers.py`, `stack/compositor/`, `stack/graphs.py`, `ui/effects.py` | [EFFECTS](EFFECTS.md), [PROCEDURAL_IMPORTS](PROCEDURAL_IMPORTS.md) |
 | Brushes, painting, tablet | `paint/painter/`, `paint/alphas.py`, `paint/tablet.py` | [BRUSHES](BRUSHES.md) |
 | UV-space painting | `ui/uvview.py`, `paint/viewinput.py`, `paint/painter/` | [UV_PAINTING](UV_PAINTING.md) |
@@ -20,13 +20,13 @@ Python 3.12 or 3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python r
 | Baking | `bake/baker.py`, `bake/bakecontrol.py`, `geometry/meshmap.py`, `geometry/raycast.py` | [BAKE_DISPLAY_LIBRARY](BAKE_DISPLAY_LIBRARY.md), [ADVANCED_BAKING](ADVANCED_BAKING.md) |
 | Memory, history, journal | `project/memory.py`, `paint/paintstore.py`, `project/journal.py`, `stack/evaluation.py` | [MEMORY](MEMORY.md), [PAINT_OPERATIONS](PAINT_OPERATIONS.md) |
 | UDIM tiles | `udim/tiles.py`, `udim/tilestore.py`, `udim/tilecache.py`, `udim/tilepreview.py`, `udim/tilestroke.py`, `udim/materialtiles/` | [architecture/TILES](architecture/TILES.md) |
-| Color, tangents | `core/color.py`, `geometry/tangents.py`, `core/imageio.py` | [architecture/COLOR](architecture/COLOR.md) |
+| Color, tangents, math | `core/color.py`, `core/imageio.py`, `core/mathutil.py`, `geometry/tangents.py` (+ `geometry/blender_worker.py` for MikkTSpace) | [architecture/COLOR](architecture/COLOR.md) |
 | Mesh, reimport, UV prep | `geometry/mesh.py`, `geometry/reimport.py`, `geometry/uvprep.py`, `geometry/unwrap_worker.py` | [MESH_REVISIONS](MESH_REVISIONS.md), [UV_PREPARATION_SCALE](UV_PREPARATION_SCALE.md) |
 | Save/load, recovery | `project/projectio.py`, `project/resources.py`, `output/bundleio.py` | [PERSISTENCE](PERSISTENCE.md) |
 | Export | `output/exporter/`, `output/exportsettings.py`, `ui/export.py` | [EXPORT](EXPORT.md) |
 | Delivery, batch, extensions | `output/delivery.py`, `output/blender_delivery.py`, `output/offline.py`, `cli.py`, `output/extensions.py` | [DELIVERY](DELIVERY.md), [EXTENSIONS](EXTENSIONS.md) |
-| Substance import | `substance/` (`convert/` is the converter) | [PROCEDURAL_IMPORTS](PROCEDURAL_IMPORTS.md) |
-| In-app AI assistant | `ai/`, `ui/assistant.py` | [AI_ASSISTANT](AI_ASSISTANT.md) |
+| Substance import | `substance/`: `spfile.py`, `qt.py`, `hbo.py`, `assbin.py` decode files; `convert/` builds layers; `importer.py` is the entry point; `replay.py` + `session.py` replay strokes; `apply.py`, `report.py`, `library.py` | [PROCEDURAL_IMPORTS](PROCEDURAL_IMPORTS.md) |
+| In-app AI assistant | `ai/` (`tools.py` tool server, `bridge.py`, `mcp.py`, `connect.py`, `providers.py`, `auth.py`), `ui/assistant.py`, `ui/chat_text.py`, `ui/chat_markdown.py` | [AI_ASSISTANT](AI_ASSISTANT.md) |
 
 Package layout: `ai/` assistant bridge and tools · `app/` window and panels (ImGui) · `bake/` mesh-map baking · `core/` colour, math, image IO · `engine/` headless facade · `geometry/` meshes, tangents, UV prep, reimport · `material/` fill materials, presets, library · `output/` texture export, delivery, extensions · `paint/` brushes, strokes, tablet, view input · `project/` save/load, resources, history, memory · `render/` GPU, renderer, GLSL · `stack/` layers, compositor, channels, graphs, authored objects · `substance/` Painter import · `udim/` tiles · `ui/` panel components. Split packages re-export their public names from `__init__.py`, so `from strata.engine import Engine` and `from strata.output.exporter import export_textures` keep working.
 
@@ -59,12 +59,12 @@ Package layout: `ai/` assistant bridge and tools · `app/` window and panels (Im
 | 7 | Native paint journal |
 | 8 | Physical projection repeat |
 | 9 | Material UDIM tiles |
-| 10 | Advanced bake settings |
+| 10 | Advanced bake settings (pairing, cage, supersampling, corrections) |
 | 11 | Native graphs, import reports |
 | 12 | Authored objects, warp/decal projection |
 | 13 | User channels, shader workflows |
 | 14 | Saved export settings |
-| 15 | Mask anchors, bevel, micro normals |
+| 15 | Mask anchor, bevel, outline, distort, tiles, scratches, highpass mask effects; generator micro normals or height source |
 | 16 | Final authored coverage capture |
 
 ## Other docs

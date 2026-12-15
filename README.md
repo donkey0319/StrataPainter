@@ -142,7 +142,7 @@ for qualified versions, workflows and limits.
 
 ## What's in it
 
-- **Test meshes**: Rounded Cube, Sphere, Torus, Canister. **Import**: OBJ, plus FBX / glTF / GLB via `assimp-py`
+- **Test meshes**: Rounded Cube, Sphere, Torus, Canister, Sphere + Torus (2 texture sets). **Import**: OBJ, plus FBX / glTF / GLB via `assimp-py`
   (File > New Project > From file, or drag the file onto the window). Meshes need UVs in the 0-1 range.
 - **Bakes** (GPU, texture space): position, normal, curvature, ambient occlusion (96 directions), UV coverage.
 - **Layers**: fill layers (uniform material + procedural colour/roughness/height noise) and paint layers.
@@ -155,18 +155,24 @@ for qualified versions, workflows and limits.
   Point/profile editing, typography, shared warp/decal controls and resolution regeneration.
   See [authored objects and limits](docs/AUTHORED_OBJECTS.md).
 - **Masks**: paintable mask per layer, plus a generator: Edge Wear (curvature), Dirt/Cavity (AO + concavity),
-  Ambient Occlusion, Upward Facing (dust), Height Gradient, Noise. Each has level, softness, noise breakup, invert.
+  Ambient Occlusion, Upward Facing (dust), Height Gradient, Noise, Thickness, Position Gradient, Directional Light,
+  Cavities (curvature), World Normal Axis, Grunge (ridged noise), Spots (cellular). Each has level, softness,
+  noise breakup, invert.
 - **Effects**: ordered content/mask editors, stable anchors, independent paint rows between mask filters,
-  baked-ID color picking and geometry masks. See the [effects guide](docs/EFFECTS.md).
-- **Smart materials**: Worn Blue Paint on Steel, Worn Orange Paint on Iron, Rusty Iron, Aged Gold, Dusty Rubber,
-  Glazed Ceramic (Chipped). These are just layer stacks you can then edit.
+  bevel, outline, distort, scratches, tile patterns, highpass, native graphs, baked-ID color picking and
+  geometry masks. See the [effects guide](docs/EFFECTS.md).
+- **Smart materials**: 18 built-ins, from Brushed Metal, Scratched Steel and Metal Rust to Woven Cloth, Rusty Iron,
+  Aged Gold and Glazed Ceramic, Chipped, plus 17 materials and 23 smart masks. These are just layer stacks you can
+  then edit.
 - **3D brush**: projection painting with occlusion and back-face falloff, so strokes wrap across UV seams.
-  Size, hardness, flow, spacing, grain; paint or erase; paint into the layer or its mask.
-- **Viewport**: GGX PBR shading with a studio environment, display channels (Base Color, Roughness, Metallic,
-  Height, Normal, Layer Mask, AO, Curvature, UV Checker).
+  Size, hardness, flow, spacing, grain, alphas, stencils, jitter, symmetry, lazy mouse and pen pressure; paint or
+  erase; paint into the layer, its mask or a quick mask; smudge, clone and projection tools.
+- **Viewport**: GGX PBR shading with a studio environment, 24 display modes (material channels, Layer Mask, baked
+  mesh maps, UV Checker, user channels, shader-workflow channels and albedo validation), and a 2D UV view.
 - **Undo/redo** for strokes and layer-stack changes. **Save/Open** `.strata` projects (mesh + layers + paint).
-- **Export**: Unreal (BC, DirectX normal, ORM, height), Unity (Albedo, Normal, MetallicSmoothness, AO, Height),
-  or separate maps. 16 px of padding around UV islands, 16-bit height.
+- **Export**: Painter's stock output templates (Document channels, Unreal Engine (Packed), Unity URP/HDRP, glTF,
+  Blender, Sketchfab, Arnold, Spec/Gloss, Mesh maps) plus three legacy Strata templates and custom ones. Default
+  16 px dilation around UV islands, 16-bit height. Blender ZIP and glTF GLB delivery also export the mesh.
 - **Substance 3D Painter files** (needs `h5py`): see below.
 
 ## Project protection and texture delivery
@@ -233,7 +239,7 @@ some of them on the GPU).
 
 The layout follows Substance 3D Painter's default workspace, so Painter users find things where they expect:
 
-- **Top**: main menu (File, Edit, Layer, Viewport, Window, Help) and, on the right, **Search commands (Ctrl+K)**:
+- **Top**: main menu (File, Edit, Mode, Layer, Viewport, Window, Help) and, on the right, **Search commands (Ctrl+K)**:
   type any action, layer operation, material or panel name and press Enter.
 - **Under the menu**: the tool's options (size, flow, hardness, spacing, paint into layer or mask, colour),
   plus Undo / Redo / **Export** on the right.
@@ -287,10 +293,11 @@ Strata uses Substance 3D Painter's default shortcuts. Everything is listed (and 
 | Layers: copy, cut, paste, duplicate, delete, group | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D, Delete, Ctrl+G |
 | Copy / paste layer content | Ctrl+Shift+C / Ctrl+Shift+V |
 | Show mask in viewport / disable mask | Alt+click / Shift+click the mask thumbnail |
-| Undo / Redo | Ctrl+Z / Ctrl+Y |
-| New / Open / Save / Close | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+F4 |
-| Bake mesh maps | Ctrl+Shift+B (or F8) |
-| Export textures | Ctrl+Shift+E |
+| Undo / Redo | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z |
+| New / Open / Save / Save As / Close / Quit | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S / Ctrl+F4 / Alt+F4 |
+| Bake mesh maps | Ctrl+Shift+B |
+| Baking / Painting mode | F8 / F9 |
+| Export textures | Ctrl+Shift+E or Ctrl+E |
 | Command search | Ctrl+K |
 
 W/E/R activate native fill projection translation/rotation/scale; Q shows or finishes that editing mode.
@@ -310,8 +317,10 @@ Everything happens in UV space on the GPU:
   texture with its world position attached. Texels within the brush radius (in 3D) get paint, if a picking
   buffer rendered from the camera confirms that point is actually visible. That's why strokes don't care where
   the UV seams are.
-- **Paint storage**: each paint layer keeps seven textures (color, roughness, metallic, height, normal, emissive, opacity), each storing a
-  premultiplied value plus coverage, so channels can be painted and erased independently with plain blending.
+- **Paint storage**: a paint layer allocates one texture per channel (color, roughness, metallic, height, normal,
+  emissive, opacity, or a user channel) the first time that channel is painted. Each stores a premultiplied value plus
+  coverage, so channels can be painted and erased independently with plain blending; unpainted channels read a
+  shared transparent default.
 - **Compositing**: the stack is evaluated bottom-up into ping-pong render targets, one full-screen pass per layer.
   Generators read the baked maps, so they evaluate at the same resolution as the paint.
 - **Normals**: the final height channel is converted to a tangent-space normal map; the viewport uses mesh tangents.
@@ -385,4 +394,5 @@ integrations remain unclaimed. Frozen delivery builds have not been qualified.
 
 
 Release gates and local qualification are in [testing](docs/TESTING.md). The test suite and generated
-evidence remain local and ignored; public CI checks source syntax only.
+evidence remain local and ignored; public CI runs ruff, the static `tools/verify.py --static` gate and source/
+packaging parse checks.

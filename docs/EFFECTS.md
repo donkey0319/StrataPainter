@@ -7,9 +7,12 @@ Copy makes an independent copy, and Delete removes it. These actions support und
 Rows evaluate top to bottom. Content effects transform layer values; mask effects
 evaluate after the base painted mask and legacy generator, before geometry masking.
 
-Editors cover content HSL, levels, invert, blur, brightness/contrast and anchors;
-mask fill/bitmap/projection, generator, levels, invert, blur, ID color selection,
-anchor reference, mesh maps, threshold and independent paint. Blend and opacity
+Editors cover content HSL, levels, invert, blur, brightness/contrast, anchors and
+native graphs; mask fill/bitmap/projection, generator, levels, invert, blur, highpass,
+ID color selection, anchor reference, mask anchor, mesh maps, threshold, graph,
+bevel, outline, distort, scratches, tiles and independent paint. The kinds are
+`MASK_EFFECTS` and `CONTENT_EFFECTS` in `stack/layers.py`; defaults are
+`EFFECT_DEFAULTS`. Graph editing is in [PROCEDURAL_IMPORTS.md](PROCEDURAL_IMPORTS.md). Blend and opacity
 apply to transforms as well as sources. Content blend affects only the selected
 channels. An anchor definition has no blend or opacity control because it captures
 output rather than transforming it.
@@ -105,7 +108,8 @@ so inspecting the source cannot overwrite its capture with an unshaped mask.
 
 Add **bevel** after a mask reference to turn its binary boundary into a smooth
 distance ramp. **Bevel radius** is 0–32 texture pixels, with zero preserving the
-input. Put this mask on a Height-only fill to create chip relief, and reuse the
+input. **Direction** (Centered, Inside, Outside) chooses which side of the edge
+ramps, and **Curve** (0.1–5) shapes the ramp. Put this mask on a Height-only fill to create chip relief, and reuse the
 original capture for the primer and paint coverage. Blend, opacity and bypass
 apply to the filter. The native implementation samples eight directions around
 the thresholded mask and smooths the signed distance. Fine corners are an
@@ -120,7 +124,24 @@ Edge Wear, Dirt and Cavity consume this curvature. Other generator types retain
 their existing inputs. A missing or disabled normal source contributes no added
 curvature. A mask capture cannot serve as a vector normal source.
 
-Mask anchors, bevel filters and active micro-normal generator inputs require
-project **v15**. Older projects retain their existing version selection. These
+## Shape and pattern mask effects
+
+These mask rows transform or replace the mask below them. Blend, opacity and bypass
+apply as for other rows.
+
+| Effect | Controls (default) | Behavior |
+| --- | --- | --- |
+| **highpass** | Radius 0–32 px (4) | 0.5 + mask − blurred mask, clamped. Radius 0 passes a flat 0.5. |
+| **outline** | Placement Centered/Inside/Outside, Width 0.1–24 px (4), Threshold (0.5), Blur 0–8 (0.5), Profile 0.1–5 (1) | A band around the thresholded edge, found with the same eight-ray search as bevel (at most 33 px). |
+| **distort** | Warp strength −128–128 px (8), Tiling 0.1–64 (4), Noise (1), Image (1), Blur 0–8, optional mask bitmap | Offsets the mask lookup by value noise plus the optional bitmap. |
+| **scratches** | Count 1–128 (32), Length 0.01–1 (0.3), Scale 0.01–16 (1), Width 0.0001–0.05 (0.002), Seed 0–100 | Seeded curved scratches per UV repeat. Replaces the mask below. |
+| **tiles** | Pattern Pyramid/Rectangle/Image/Wipe/Fingerprint, Columns and Rows 1–128 (12), Scale 0.01–2 (0.95), Rotation, Flip, Offset, Variation (0–1), Seed, optional bitmap for Image | Per-cell randomized tile grid in UV space. Replaces the mask below. |
+
+Distort and the Image tile pattern use **Load mask bitmap** (a grayscale image saved
+as a project resource). All of these sample in UV space within one texture tile;
+seams and UDIM tile borders are not stitched.
+
+Mask anchors, bevel, outline, distort, scratches, tiles, highpass and active
+micro-normal generator inputs require project **v15**. Older projects retain their existing version selection. These
 filters operate in the active texture tile, with texture-pixel radius and local
 normal differences. Cross-tile and UV-seam neighborhoods are not stitched.

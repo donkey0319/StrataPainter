@@ -45,7 +45,7 @@ arbitrary resolutions. The existing GPU allocation/evaluation limits still apply
 
 ## Blender setup
 
-Extract the ZIP to obtain `output/blender_delivery.py` and `output/bundleio.py`, then run:
+Extract the ZIP to obtain `blender_delivery.py` and `bundleio.py` (at the archive root), then run:
 
 ```powershell
 blender --background --factory-startup --python blender_delivery.py -- asset.zip --save asset.blend
@@ -87,7 +87,7 @@ The ZIP contains:
   finite values, index ownership and zero normals are validated.
 - `textures/set_###/channel_##.exr`: full-precision float color/data sources.
   Numeric filenames avoid material-name/path collisions.
-- `output/blender_delivery.py` and `output/bundleio.py`: inspectable standalone setup code.
+- `blender_delivery.py` and `bundleio.py` (copied from `strata/output/`): inspectable standalone setup code.
 
 Each resource has a SHA-256 and byte length. Import validates the complete file
 inventory and rejects tampering, duplicate/case-colliding paths, traversal,
