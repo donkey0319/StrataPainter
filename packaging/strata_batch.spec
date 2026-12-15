@@ -2,7 +2,7 @@
 import os
 from PyInstaller.utils.hooks import collect_all
 ROOT=os.path.abspath(os.path.join(SPECPATH,".."))
-datas=[(os.path.join(ROOT,"strata",name),os.path.dirname("strata/"+name)) for name in ("output/blender_delivery.py","output/bundleio.py","geometry/unwrap_worker.py")]
+datas=[(os.path.join(ROOT,"strata",name),os.path.dirname("strata/"+name)) for name in ("output/blender_delivery.py","output/bundleio.py","geometry/unwrap_worker.py","geometry/blender_worker.py")]
 binaries=[];hiddenimports=[]
 for package in ("moderngl","glcontext","OpenGL"):
     data,binary,hidden=collect_all(package);datas+=data;binaries+=binary;hiddenimports+=hidden

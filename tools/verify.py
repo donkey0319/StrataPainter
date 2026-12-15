@@ -11,7 +11,10 @@ Static checks (always run, stdlib only, nothing in the repo is imported):
   6. code map      - modules named in docs/README.md exist under strata/
   7. dependencies  - every runtime requirement is upper-bounded or pinned,
                      dev tools are pinned, and the Python version stated in
-                     README/docs matches the CI matrix
+                     README/docs matches the CI matrix; every runtime
+                     requirement is pinned in packaging/constraints.txt
+  8. blender files - every strata module that imports bpy is shipped as data
+                     by both PyInstaller specs and listed in the self-check
 
 The ui lane runs the tracked verification/ui scenarios. If tests/qualify.py exists (it is git-ignored and stays local),
 it is run with the requested lanes in --development mode. The documented
@@ -163,6 +166,13 @@ def check_dependencies() -> None:
             line = line.split("#")[0].strip()
             if line and "==" not in line:
                 problems.append(f"requirements-dev.txt: {line} is not pinned")
+    constraints = ROOT / "packaging/constraints.txt"
+    pinned = {_dist(line.split("==")[0]) for line in _requirement_lines(constraints)
+              if "==" in line}
+    for line in _requirement_lines(ROOT / "requirements.txt"):
+        name = _dist(re.split(r"[<>=!~\[;\s]", line, maxsplit=1)[0])
+        if name not in pinned:
+            problems.append(f"packaging/constraints.txt has no pin for {name}")
     ci = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
     matrix = re.search(r"python:\s*\[([^\]]+)\]", ci)
     versions = re.findall(r"3\.\d+", matrix.group(1)) if matrix else []
@@ -174,6 +184,26 @@ def check_dependencies() -> None:
                 problems.append(
                     f"{doc} states Python {' or '.join(stated)}, CI matrix is {versions}")
     report("dependencies", problems)
+
+
+def _requirement_lines(path: Path) -> list[str]:
+    lines = (line.split("#")[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return [line for line in lines if line]
+
+
+def _dist(name: str) -> str:
+    return re.sub(r"[-_.]+", "_", name.strip()).lower()
+
+
+def check_blender_files() -> None:
+    problems = []
+    needed = sorted(p.relative_to(ROOT / "strata").as_posix()
+                    for p in (ROOT / "strata").rglob("*.py")
+                    if re.search(r"^\s*import bpy\b", p.read_text(encoding="utf-8", errors="replace"), re.M))
+    for listing in ("packaging/strata.spec", "packaging/strata_batch.spec", "strata/app/selfcheck.py"):
+        text = (ROOT / listing).read_text(encoding="utf-8")
+        problems += [f"{listing} does not list {name}" for name in needed if f'"{name}"' not in text]
+    report("blender files", problems)
 
 
 def run_local_suite(lanes: list[str]) -> int:
@@ -206,6 +236,7 @@ def main() -> int:
     check_ai_docs()
     check_code_map()
     check_dependencies()
+    check_blender_files()
 
     local_rc = 0 if args.static else run_local_suite(args.lanes)
     if not args.static and "ui" in args.lanes:

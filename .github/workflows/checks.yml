@@ -3,12 +3,34 @@ name: Verify
 on:
   pull_request:
   push:
+    branches: [main]
   workflow_dispatch:
+  workflow_call:   # release.yml runs these gates before building
 
 permissions:
   contents: read
 
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Lint and type check (pinned tools, config in pyproject.toml)
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m ruff check strata examples tools verification run.py run_batch.py
+          python -m mypy
+
   source_syntax:
     strategy:
       fail-fast: false
@@ -16,19 +38,52 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ['3.12', '3.13']
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Lint and type check (pinned tools, config in pyproject.toml)
-        run: |
-          python -m pip install -r requirements-dev.txt
-          python -m ruff check strata examples tools run.py run_batch.py
-          python -m mypy
       - name: Static verification gate
         run: python tools/verify.py --static
       - name: Parse application sources
-        run: python -m compileall -q strata examples tools run.py run_batch.py
+        run: python -m compileall -q strata examples tools verification run.py run_batch.py
       - name: Parse packaging recipes
         run: python -c "import ast, pathlib; [ast.parse(p.read_text(encoding='utf-8'), filename=str(p)) for p in pathlib.Path('packaging').glob('*.spec')]"
+
+  # Tracked UI scenarios (verification/ui) on software OpenGL (Mesa llvmpipe)
+  # under a virtual display. Gates on scenario outcomes and widget coverage;
+  # screenshots are uploaded for review, never compared against GPU references.
+  ui_suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            packaging/constraints.txt
+      - name: Install software OpenGL and X11 libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri \
+            libxrandr2 libxinerama1 libxcursor1 libxi6 libxxf86vm1 libxkbcommon0
+      - name: Install runtime dependencies (frozen versions)
+        run: python -m pip install -r requirements.txt -c packaging/constraints.txt
+      - name: Self-check
+        run: python run.py --self-check
+      - name: UI scenarios and coverage
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m verification.ui --suite all
+      - name: Upload UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-evidence
+          path: .artifacts/ui-*
+          if-no-files-found: ignore
+          retention-days: 7

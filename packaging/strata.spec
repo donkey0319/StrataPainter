@@ -10,7 +10,7 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 
 datas, binaries, hiddenimports = [], [], []
 # These scripts run in external Blender and must remain readable source assets.
-datas += [(os.path.join(ROOT,"strata",name),os.path.dirname("strata/"+name)) for name in ("output/blender_delivery.py","output/bundleio.py","geometry/unwrap_worker.py")]
+datas += [(os.path.join(ROOT,"strata",name),os.path.dirname("strata/"+name)) for name in ("output/blender_delivery.py","output/bundleio.py","geometry/unwrap_worker.py","geometry/blender_worker.py")]
 # imgui_bundle carries its fonts as data; glfw ships its native library inside the
 # package; moderngl picks its GL backend (glcontext) at runtime, so PyInstaller can't see it.
 for pkg in ("imgui_bundle", "glfw", "moderngl", "glcontext", "OpenGL"):

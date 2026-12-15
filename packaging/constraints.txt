@@ -1,0 +1,15 @@
+# Frozen build environment for release builds and the CI UI lane
+# (pip install -r requirements.txt -c packaging/constraints.txt).
+# Taken from the qualified local .venv (CPython 3.12). Every runtime requirement
+# must have a pin here; tools/verify.py enforces it. Bump only after local
+# qualification, in its own change (see docs/TESTING.md).
+assimp_py==1.2.0
+glcontext==3.2.0
+glfw==2.11.1
+h5py==3.16.0
+imgui-bundle==1.93.101
+moderngl==5.13.0
+numpy==2.5.5
+pillow==13.0.0
+PyOpenGL==4.0.0
+pyinstaller==6.22.3

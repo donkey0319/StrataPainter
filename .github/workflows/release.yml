@@ -2,18 +2,37 @@
 #
 #   Release:   git tag v0.1.0 && git push origin v0.1.0
 #   Test only: Actions tab > "Build & Release" > Run workflow (builds, no release)
+#
+# Pull requests that touch packaging or dependencies build too (no release), so a
+# broken recipe shows up before a tag. Every build must pass the Verify gates
+# first and then its own windowless self-check (Strata --self-check).
 name: Build & Release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - packaging/**
+      - requirements.txt
+      - run.py
+      - strata/app/selfcheck.py
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  verify:
+    uses: ./.github/workflows/checks.yml
+
   build:
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +44,7 @@ jobs:
           - os: ubuntu-22.04        # older glibc = runs on more distros
             name: linux-x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     env:
       STRATA_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
 
@@ -35,18 +55,38 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            packaging/constraints.txt
 
-      - name: Install dependencies
+      - name: Install dependencies (frozen versions from packaging/constraints.txt)
         shell: bash
         run: |
           python -m pip install --upgrade pip
           # assimp-py (FBX/glTF import) is optional: don't fail the build if a platform has no wheel.
           grep -v '^assimp-py' requirements.txt > req-core.txt
-          pip install -r req-core.txt pyinstaller
-          pip install "assimp-py>=1.0" || echo "::warning::assimp-py unavailable on ${{ matrix.name }}; FBX/glTF import disabled in this build"
+          pip install -r req-core.txt pyinstaller -c packaging/constraints.txt
+          pip install "assimp-py>=1.0" -c packaging/constraints.txt || echo "::warning::assimp-py unavailable on ${{ matrix.name }}; FBX/glTF import disabled in this build"
+          pip freeze > "build-env-${{ matrix.name }}.txt"
 
       - name: Build
         run: pyinstaller packaging/strata.spec --noconfirm
+
+      - name: Self-check packaged build
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) exe=dist/Strata/Strata.exe ;;
+            macOS)   exe=dist/Strata.app/Contents/MacOS/Strata ;;
+            *)       exe=dist/Strata/Strata ;;
+          esac
+          # Windowed builds have no console, so the report goes to a file.
+          set +e
+          "$exe" --self-check self-check-${{ matrix.name }}.txt
+          rc=$?
+          set -e
+          cat self-check-${{ matrix.name }}.txt || echo "::error::self-check wrote no report"
+          exit $rc
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -64,13 +104,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Strata-${{ matrix.name }}
-          path: Strata-*.*
+          path: |
+            Strata-*.*
+            build-env-*.txt
+            self-check-${{ matrix.name }}.txt
           if-no-files-found: error
 
   release:
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -78,5 +123,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: out/*
+          files: |
+            out/Strata-*
+            out/build-env-*.txt
           generate_release_notes: true

@@ -403,6 +403,10 @@ class App(ProjectActionsMixin, SubstanceAssetsMixin, LayerActionsMixin, ToolActi
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--self-check":
+        from .selfcheck import run
+
+        sys.exit(run(sys.argv[2] if len(sys.argv) > 2 else None))
     app = App()
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".strata"):
         path = sys.argv[1]

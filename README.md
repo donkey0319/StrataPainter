@@ -398,5 +398,5 @@ integrations remain unclaimed. Frozen delivery builds have not been qualified.
 
 
 Release gates and local qualification are in [testing](docs/TESTING.md). The test suite and generated
-evidence remain local and ignored; public CI runs ruff, the static `tools/verify.py --static` gate and source/
-packaging parse checks.
+evidence remain local and ignored; public CI runs ruff, mypy, the static `tools/verify.py --static` gate, source/
+packaging parse checks and the tracked UI suite on software OpenGL; release builds must pass it and a packaged self-check.
