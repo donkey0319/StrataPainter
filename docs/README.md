@@ -42,6 +42,7 @@ Python 3.12+/3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python run
 - Add actions to the command registry (`ui/commands.py`) so menus, shortcuts and Ctrl+K search share them.
 - Mesh arrays (`positions`, `uvs`, `indices`, ...) are replaced, never edited in place. `Mesh.bounds`, `mesh_revision` and `GPUMesh.cells` (per-dab scissor culling) cache by array identity.
 - Per-frame paths stay cheap: no layer serialisation, shader-source generation or full-texture CPU work per frame or per dab. Asset thumbnails use `MaterialPreviews.texture(..., token=)` with staggered revalidation.
+- During a stroke, `Compositor.composite(region=)` re-evaluates only the stroke's changed texels (dilation and normals widened by their reach) and must match a full composite bit for bit. It runs only when every layer from the stroke's root upward uses effects in `REGION_CONTENT_EFFECTS`/`REGION_MASK_EFFECTS`. Add a new effect there only if its shader is strictly per-texel; anything that samples neighbours (blur, bevel, graphs, anchors, authored shapes) stays out and takes the full path.
 
 ## Project format versions
 

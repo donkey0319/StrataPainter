@@ -305,23 +305,32 @@ class Painter:
     # ------------------------------------------------------------------ dabs
     @staticmethod
     def _dab_scissor(gm: GPUMesh, view: View, dab: Dab, size):
-        """Texture-space rectangle holding every texel a 3D dab can write, or None.
+        """Texture-space rectangle holding every texel a dab can write, or None.
         dabAlpha() rejects surface points farther than 3 radii from the hit, so
         only triangles reaching that sphere can produce fragments."""
+        reach = float(dab.radius) * 3.0 * (1.0 + 1e-4) + 1e-6
+        w, h = size
         if view.uv_mapping is not None:
-            return None
+            # UV view: the sphere test runs on (v_uv, 0) against the tile-local hit.
+            hit = np.asarray(dab.hit, float).copy()
+            hit[:2] -= np.asarray(view.tile_offset, float)
+            if len(hit) > 2 and abs(hit[2]) > reach:
+                return (0, 0, 0, 0)
+            x0 = max(int(np.floor((hit[0] - reach) * w)) - 2, 0)
+            y0 = max(int(np.floor((hit[1] - reach) * h)) - 2, 0)
+            x1 = min(int(np.ceil((hit[0] + reach) * w)) + 2, w)
+            y1 = min(int(np.ceil((hit[1] + reach) * h)) + 2, h)
+            return (x0, y0, x1 - x0, y1 - y0) if x1 > x0 and y1 > y0 else (0, 0, 0, 0)
         inverse = np.asarray(dab.sym_inv, float)
         linear = inverse[:3, :3]
         if (np.abs(linear.T @ linear - _EYE3).max() > 1e-6 or np.abs(inverse[3] - _W_ROW).max() > 1e-12):
             return None            # only rigid symmetry maps the sphere to a sphere
         centre = linear.T @ (np.asarray(dab.hit, float)[:3] - inverse[:3, 3])
-        reach = float(dab.radius) * 3.0 * (1.0 + 1e-4) + 1e-6
         lo, hi, uv_lo, uv_hi = gm.cells()
         gap = np.maximum(np.maximum(lo - centre, centre - hi), 0.0)
         near = np.einsum("ij,ij->i", gap, gap) <= reach * reach
         if not near.any():
             return (0, 0, 0, 0)
-        w, h = size
         x0 = max(int(np.floor(uv_lo[near, 0].min() * w)) - 2, 0)
         y0 = max(int(np.floor(uv_lo[near, 1].min() * h)) - 2, 0)
         x1 = min(int(np.ceil(uv_hi[near, 0].max() * w)) + 2, w)
@@ -343,7 +352,7 @@ class Painter:
         self.gpu.bind(p, units)
         ctx = self.gpu.ctx
         self._begin_draw(self._fbo("stroke", buffers), buffers[0].size)
-        ctx.scissor = self._dab_scissor(gm, view, dab, buffers[0].size)
+        rect = ctx.scissor = self._dab_scissor(gm, view, dab, buffers[0].size)
         ctx.enable(moderngl.BLEND)
         ctx.blend_equation = moderngl.FUNC_ADD
         ctx.blend_func = PAINT_BLEND
@@ -352,6 +361,7 @@ class Painter:
         finally:
             ctx.disable(moderngl.BLEND)
             ctx.scissor = None
+        return rect
 
     def dab_mask(self, gm: GPUMesh, subset, buffer, brush: Brush, view: View, dab: Dab, quick):
         """Accumulate one dab's coverage into a single-channel stroke buffer."""
@@ -362,7 +372,7 @@ class Painter:
         self.gpu.bind(p, units)
         ctx = self.gpu.ctx
         self._begin_draw(self._fbo("mstroke", [buffer]), buffer.size)
-        ctx.scissor = self._dab_scissor(gm, view, dab, buffer.size)
+        rect = ctx.scissor = self._dab_scissor(gm, view, dab, buffer.size)
         ctx.enable(moderngl.BLEND)
         ctx.blend_equation = moderngl.FUNC_ADD
         ctx.blend_func = COVER_BLEND
@@ -371,6 +381,7 @@ class Painter:
         finally:
             ctx.disable(moderngl.BLEND)
             ctx.scissor = None
+        return rect
 
     def dab_sample(self, gm: GPUMesh, subset, targets: list, sources: list, brush: Brush, view: View,
                    dab: Dab, quick, offset_px):
@@ -534,6 +545,10 @@ class Stroke:
         self.carry = 0.0
         self.changed = False
         self.dabs = 0
+        # Normalised UV bounds (u0, v0, u1, v1) of texels written since the
+        # last composite; None = nothing, "full" = unknown. The first composite
+        # of a stroke is always full.
+        self.region = "full"
         self.last_px = None
         self.recorded_views, self.recorded_samples, self.recorded_dabs = [], [], []
         self.started_at = time.monotonic()
@@ -706,14 +721,30 @@ class Stroke:
                     off = self.clone_offset
                 targets, sources = self._sample_targets()
                 pt.dab_sample(self.gm, self.subset, targets, sources, b, self.view, dab, self.quick, off)
+                self.region = "full"
             elif self.target == "layer":
-                pt.dab_paint(self.gm, self.subset, self.buffers, b, self.view, dab, self.quick,
-                             projection=self.tool == TOOL_PROJECTION)
+                self._grow_region(pt.dab_paint(self.gm, self.subset, self.buffers, b, self.view, dab, self.quick,
+                                               projection=self.tool == TOOL_PROJECTION))
             else:
-                pt.dab_mask(self.gm, self.subset, self.buffers[0], b, self.view, dab, self.quick)
+                self._grow_region(pt.dab_mask(self.gm, self.subset, self.buffers[0], b, self.view, dab, self.quick))
         self.last_px = d.hit_px
         self.dabs += 1
         self.changed = True
+
+    def _grow_region(self, rect):
+        if self.region == "full":
+            return
+        if rect is None or not self.buffers:
+            self.region = "full"
+            return
+        x, y, w, h = rect
+        if w <= 0 or h <= 0:
+            return
+        sw, sh = self.buffers[0].size
+        box = (x / sw, y / sh, (x + w) / sw, (y + h) / sh)
+        old = self.region
+        self.region = box if old is None else (min(old[0], box[0]), min(old[1], box[1]),
+                                               max(old[2], box[2]), max(old[3], box[3]))
 
     def _sample_targets(self):
         clone = self.tool == TOOL_CLONE

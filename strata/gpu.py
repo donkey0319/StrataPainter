@@ -169,10 +169,13 @@ class GPU:
         for f in fbos:
             f.release()
 
-    def dilate_set(self, textures, partners, coverage: moderngl.Texture, iterations: int):
+    def dilate_set(self, textures, partners, coverage: moderngl.Texture, iterations: int,
+                   scissors=None, coverage_scissor=None):
         """dilate() for several same-size textures in one pass per iteration.
         partners: matching work textures whose contents may be overwritten; they
-        stand in for dilate()'s scratch copies so no extra memory is allocated."""
+        stand in for dilate()'s scratch copies so no extra memory is allocated.
+        scissors: optional rectangle per iteration (each one texel inside the
+        previous) for updating a region; coverage_scissor bounds the coverage copy."""
         textures, partners = list(textures), list(partners)
         if iterations <= 0 or not textures:
             return
@@ -180,6 +183,8 @@ class GPU:
         prog = self.fs_program(f"dilate_set{n}", S.dilate_set_fs(n))
         size = textures[0].size
         cov = [self.scratch("dil_cov0", size, 1, "f1"), self.scratch("dil_cov1", size, 1, "f1")]
+        scissors = list(scissors) if scissors is not None else [None] * iterations
+        self.ctx.scissor = coverage_scissor
         self.blit(coverage, cov[0])
         sets = [textures, partners]
         fbos = [self.ctx.framebuffer(partners + [cov[1]]), self.ctx.framebuffer(textures + [cov[0]])]
@@ -194,6 +199,7 @@ class GPU:
                 s = step % 2
                 fbos[s].use()
                 self.ctx.viewport = (0, 0, size[0], size[1])
+                self.ctx.scissor = scissors[step]
                 for unit, tex in enumerate(sets[s]):
                     tex.filter = nearest
                     tex.use(unit)
@@ -205,9 +211,13 @@ class GPU:
                 f.release()
             for tex, old in zip(textures + partners, filters):
                 tex.filter = old
-        if iterations % 2 == 1:
-            for src, dst in zip(partners, textures):
-                self.blit(src, dst)
+        try:
+            if iterations % 2 == 1:
+                self.ctx.scissor = scissors[-1]
+                for src, dst in zip(partners, textures):
+                    self.blit(src, dst)
+        finally:
+            self.ctx.scissor = None
 
     def blur(self, src: moderngl.Texture, dst: moderngl.Texture, radius: float):
         """Separable gaussian blur src -> dst (same size/format)."""

@@ -1928,6 +1928,11 @@ class Engine:
         while self.undo_stack and self.history_usage() > self.history_budget_bytes:
             self.memory_notice = "Older undo steps were released to stay within the history budget."
             self._release_entry(self.undo_stack.pop(0))
+        stroke = self._stroke
+        region, composited = None, False
+        if (stroke is not None and stroke.region != "full" and stroke.buffers
+                and stroke.target in ("layer", "mask")):
+            region = stroke.region or (0.0, 0.0, 0.0, 0.0)
         for ts in self.sets:
             if ts.comp is None:
                 continue
@@ -1937,14 +1942,19 @@ class Engine:
                 ts.comp.composite(ts.layers, self.normal_strength, cache_at=root)
             elif ts.paint_dirty:
                 k = self._root_index(self._stroke_layer, ts) if self._stroke_layer is not None else root
-                ts.comp.composite(ts.layers, self.normal_strength, resume_from=k, cache_at=k)
+                same_size = region is not None and tuple(stroke.buffers[0].size) == (ts.comp.res, ts.comp.res)
+                ts.comp.composite(ts.layers, self.normal_strength, resume_from=k, cache_at=k,
+                                  region=region if same_size else None)
             else:
                 continue
             if self.renderer.mode == 6 and ts is self.ts and self.layer is not None:
                 ts.comp.render_mask(self.layer)
             ts.dirty = ts.paint_dirty = False
+            composited = True
             self.gpu.memory.timings.append({"set": ts.pid, "cpu_submission_seconds": time.perf_counter() - started,
                                             "passes": ts.comp.stats["passes"], "layers": ts.comp.stats["layers"]})
+        if composited and stroke is not None and stroke is self._stroke:
+            stroke.region = None                      # later dabs start a new changed region
 
     def render(self, rect, cursor=None):
         """Draw the viewport into the bound framebuffer. rect=(x,y,w,h) in framebuffer pixels."""

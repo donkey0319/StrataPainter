@@ -21,6 +21,11 @@ from .channels import CHANNEL_DESCRIPTORS, BY_KEY, ACC_DTYPES, ACC_CLEAR
 
 T_DTYPES = ("f1", "f2", "f1", "f1", "f1")
 CONTENT_KINDS = {"hsl": 1, "levels": 2, "invert": 3, "blur": 4, "brightness_contrast": 5, "graph": 6}
+# Effects evaluated texel by texel (no neighbour sampling): a stroke's changed
+# region can be recomposited on its own when every layer above it uses only these.
+REGION_CONTENT_EFFECTS = {"hsl", "levels", "invert", "brightness_contrast"}
+REGION_MASK_EFFECTS = {"paint", "fill", "generator", "levels", "invert", "color_select", "mesh_map",
+                       "threshold", "scratches", "tiles"}
 MASK_KINDS = {"fill": 1, "generator": 2, "levels": 3, "invert": 4, "color_select": 5, "anchor": 6,
               "mesh_map": 7, "threshold": 8, "bevel": 12, "outline": 13,
               "distort": 14, "scratches": 15, "tiles": 16}
@@ -117,7 +122,7 @@ class Compositor:
     def _use(self, fbo):
         fbo.use()
         self.gpu.ctx.viewport = (0, 0, self.res, self.res)
-        self.gpu.ctx.scissor = None
+        self.gpu.ctx.scissor = getattr(self, "_scissor", None)
 
     def _draw(self, prog):
         self.gpu.draw_quad(prog)
@@ -147,15 +152,20 @@ class Compositor:
 
     # ------------------------------------------------------------------ composite
     def composite(self, layers, normal_strength=1.0, resume_from: int | None = None,
-                  cache_at: int | None = None):
+                  cache_at: int | None = None, region=None):
         """Evaluate `layers` (bottom first). With resume_from=i and a valid snapshot taken at i on a
-        previous call (cache_at=i), layers below i are skipped."""
+        previous call (cache_at=i), layers below i are skipped. region: normalised UV bounds
+        (u0, v0, u1, v1) of the only texels changed since the previous composite, or None.
+        It is used only when the result is provably identical to a full evaluation."""
         self._set_mesh_uniforms()
         ctx = self.gpu.ctx
         ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
         # Accumulator clears happen before _use(). An ImGui/window scissor must
         # not leave channels that no layer writes (especially Normal) uncleared.
         ctx.scissor = None
+        self._scissor = None
+        state = (float(normal_strength), id(self.bakes), id(self.mesh), self.res)
+        previous, self._final_state = getattr(self, "_final_state", None), None
         self.stats = {"layers": 0, "passes": 0}
         self.anchors.clear()
         self.anchor_diagnostics = bind_anchor_references(layers)
@@ -195,6 +205,17 @@ class Compositor:
             # A partial accumulator snapshot does not include dependency captures.
             resume_from = cache_at = None
         start, resumed = 0, False
+        if (region is not None and not anchored and previous == state and resume_from is not None
+                and self._cache is not None and self._cache_idx == resume_from and resume_from <= len(layers)
+                and self._region_safe(layers[resume_from:])):
+            try:
+                self._composite_region(layers, resume_from, normal_strength, region)
+            finally:
+                self._scissor = ctx.scissor = None
+            self._final_state = state
+            if not getattr(self, "_scalar_pass", False):
+                self._evaluate_user_channels(layers)
+            return
         if resume_from is not None and self._cache is not None and self._cache_idx == resume_from \
                 and resume_from <= len(layers):
             self._copy_set(self._cache[0], self.acc_fbo[self.cur])
@@ -209,8 +230,61 @@ class Compositor:
         if cache_at is not None and cache_at >= len(layers) and not resumed:
             self._snapshot_cache(cache_at)
         self._finish(normal_strength)
+        self._final_state = state
         if not getattr(self, "_scalar_pass", False):
             self._evaluate_user_channels(layers)
+
+    @staticmethod
+    def _region_safe(layers):
+        for root in layers:
+            for lay in root.walk():
+                if lay.authored is not None or lay.proj.decal:
+                    return False
+                if any(e.enabled and e.kind in CONTENT_KINDS and not e.params.get("user_channel")
+                       and e.kind not in REGION_CONTENT_EFFECTS for e in lay.effects):
+                    return False
+                for e in lay.mask_effects:
+                    if not e.enabled:
+                        continue
+                    if e.kind not in REGION_MASK_EFFECTS:
+                        return False
+                    if e.kind == "generator" and (e.params.get("micro_normal") or e.params.get("height_pid")):
+                        return False
+        return True
+
+    def _composite_region(self, layers, start, normal_strength, region):
+        """Re-evaluate only the texels a stroke changed. The accumulators still hold the
+        previous final result; every pass below is per-texel except dilation and
+        normal-from-height, whose updates are widened by their reach. Dilation leaves
+        covered and far texels untouched and overwrites ring texels before they are
+        read, so previous dilated values are valid inputs outside the region."""
+        res = self.res
+        x0 = max(int(np.floor(region[0] * res)) - 2, 0)
+        y0 = max(int(np.floor(region[1] * res)) - 2, 0)
+        x1 = min(int(np.ceil(region[2] * res)) + 2, res)
+        y1 = min(int(np.ceil(region[3] * res)) + 2, res)
+        if x1 <= x0 or y1 <= y0:
+            return                                   # nothing changed since the last composite
+
+        def grow(margin):
+            a, b = max(x0 - margin, 0), max(y0 - margin, 0)
+            return (a, b, min(x1 + margin, res) - a, min(y1 + margin, res) - b)
+
+        first = self.cur
+        self._scissor = grow(0)
+        self._copy_set(self._cache[0], self.acc_fbo[first])
+        for i in range(start, len(layers)):
+            self._item(layers[i], 0)
+        if self.cur != first:
+            self._copy_set(self.acc[self.cur], self.acc_fbo[first])
+            self.cur = first
+        self._scissor = None
+        # Output region S = R + n. Iteration i writes S + (n - 1 - i), reading one texel beyond.
+        n = DILATE_ITERS
+        self.gpu.dilate_set(self.acc[first], self.acc[1 - first], self.bakes.cov, n,
+                            scissors=[grow(2 * n - 1 - i) for i in range(n)], coverage_scissor=grow(2 * n))
+        self._scissor = grow(n + 1)                   # normals read height one texel away
+        self.finish_normal(normal_strength)
 
     def _evaluate_user_channels(self, layers):
         from .userchannels import mapped_layers, validate_resolution
