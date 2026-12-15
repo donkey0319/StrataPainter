@@ -22,6 +22,21 @@ first vacant numbered conversation. Use **Settings > New chat** to clear
 its history. Open tabs return on startup. Drafts last until you close the
 tab, change projects or quit.
 
+## Sign in on this device
+
+Choose **+ Agent** and select Codex or Claude Code. Strata checks the installed
+agent's login when you open its tab. If the agent is missing, use **Install
+guide**, then **Check again**. Click **Sign in** and complete the provider's
+browser prompt. Strata checks the result automatically. **Settings** also
+offers **Check login** and **Sign in again**. Cancel stops the local sign-in
+attempt. It does not sign out an existing account.
+
+All tabs for one provider use its local CLI login. Repeat sign-in once on each
+new machine if needed. Passwords, browser login URLs and provider tokens stay
+out of Strata settings, chat history and project files. If a request fails
+because the login expired, sign in again and resend it. Strata preserves an
+existing draft and never automatically repeats project edits.
+
 ## Use an external chat
 
 1. Open a project and choose **Window > AI Assistant**.
@@ -51,9 +66,8 @@ the credentials. Treat the session file as private.
 
 ## Use the built-in chat
 
-Select **Codex** or **Claude Code**. Install the corresponding native CLI and sign
-in using its own supported login flow (`codex login`, or run `claude`). Under
-**Settings**, set the executable's full path if it is not on PATH. Windows
+Select **Codex** or **Claude Code**. Under **Settings**, set the executable's
+full path if automatic detection fails. Windows
 requires a native `.exe`, rather than a `.cmd`/`.bat` wrapper. Leave Model blank
 to use the agent's default, or enter a model available to that account.
 

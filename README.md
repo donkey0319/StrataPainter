@@ -324,8 +324,8 @@ HDF5/HBO/Qt readers, layer-stack converter, stroke replay, asset library).
 ## AI Assistant
 
 **Window > AI Assistant** opens a dockable chat with your installed **Codex** or
-**Claude Code** agent. Sign in through the agent's CLI, open a tab with **+ Agent**,
-and describe the changes you want. The agent can inspect the live project, edit
+**Claude Code** agent. Choose **+ Agent**, click **Sign in** if prompted,
+and finish in your browser. The agent can inspect the live project, edit
 native layers/materials/masks, paint UV paths, and check a fresh viewport image.
 Saving/exporting has an explicit panel toggle; edits use native undo.
 

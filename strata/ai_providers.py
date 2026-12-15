@@ -27,6 +27,12 @@ def find_agent(executable):
     native = shutil.which(filename) or shutil.which(str(Path.home() / ".local" / "bin" / filename))
     if native:
         return native
+    if os.name != "nt":
+        # A desktop launcher may not inherit the user's interactive shell PATH.
+        for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/Applications/Codex.app/Contents/Resources"):
+            native = shutil.which(str(Path(directory) / filename))
+            if native:
+                return native
     if os.name == "nt" and executable == "codex":
         powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         try:
@@ -194,7 +200,7 @@ class AgentRun:
                 self.send({"id": 2, "method": "account/read", "params": {}})
             elif ident == 2:
                 if not event.get("result", {}).get("account"):
-                    raise RuntimeError("Sign in to Codex first: run 'codex login' in a terminal, then retry.")
+                    raise RuntimeError("Sign in to Codex first using AI Assistant > Settings.")
                 params = {"cwd": cwd, "approvalPolicy": "on-request", "sandbox": "read-only",
                           "developerInstructions": GUIDE}
                 if self.model:
@@ -251,4 +257,4 @@ class AgentRun:
                     # Most versions also emitted an assistant message; UI deduplicates final text.
                     self.emit("final", event["result"], item="claude")
         if not completed and not self.cancelled.is_set():
-            raise RuntimeError("Claude disconnected before completing the turn. Run 'claude' in a terminal to check login.")
+            raise RuntimeError("Claude disconnected before completing the turn. Use Settings > Check login.")

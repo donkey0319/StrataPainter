@@ -10,10 +10,13 @@ from pathlib import Path
 import queue
 import sys
 import threading
+import time
+import webbrowser
 
 from imgui_bundle import imgui
 
 from .. import ai_connect
+from ..ai_auth import Account, login_required
 from ..ai_bridge import Bridge
 from ..ai_providers import AgentRun
 from ..ai_tools import StrataTools
@@ -21,7 +24,8 @@ from .theme import ICON, V2, V4, col32
 
 
 class Conversation:
-    def __init__(self, app, config_dir, provider, number, paths, model, legacy):
+    def __init__(self, app, config_dir, provider, number, paths, model, legacy, account):
+        self.account = account
         self.provider, self.number = provider, number
         self.label = provider if number == 1 else f"{provider} {number}"
         self.key = provider.split()[0].lower() + str(number)
@@ -187,6 +191,15 @@ class Conversation:
                     self.history_dirty = self.unread = True
                     self.scroll = not self.reading
                 elif kind == "error":
+                    if login_required(text):
+                        self.account.expired()
+                        if not self.prompt:
+                            self.prompt = self.run.prompt
+                        # Claude can echo the same login failure as assistant text.
+                        last = self.messages[-1] if self.messages else None
+                        if last and last["role"] == self.label and login_required(last["text"]):
+                            self.messages.pop()
+                        text = f"Sign in to {self.provider}, then send your message again."
                     self.record("Error", text)
                     self.status = text
                 elif kind == "notice":
@@ -205,7 +218,12 @@ class Conversation:
 
     def send(self, prompt=None):
         text = (self.prompt if prompt is None else prompt).strip()
-        if self.run or not text or not self.document:
+        if self.busy or not text or not self.document:
+            return
+        if self.account.state in ("required", "expired"):
+            if prompt and not self.prompt:
+                self.prompt = prompt
+            self.account.start(self.paths[self.provider], login=True)
             return
         self.record("You", text)
         self.reading = False
@@ -287,7 +305,7 @@ class Conversation:
 
     @property
     def busy(self):
-        return self.run is not None or self.connecting is not None
+        return self.run is not None or self.connecting is not None or self.account.state == "opening"
 
     @property
     def sharing(self):
@@ -295,13 +313,26 @@ class Conversation:
 
     def draw_settings(self):
         imgui.text_unformatted(self.label)
+        if self.account.state == "ready":
+            imgui.text_colored(V4(.47, .88, .78, 1), "Signed in on this device")
+        imgui.begin_disabled(self.account.job is not None or self.busy)
+        if imgui.button("Sign in again" if self.account.state == "ready" else "Sign in"):
+            self.account.start(self.paths[self.provider], login=True)
+            imgui.close_current_popup()
+        imgui.same_line()
+        if imgui.button("Check login"):
+            self.account.start(self.paths[self.provider])
+        imgui.end_disabled()
         imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + 260 * self.app.ui_scale)
-        imgui.text_wrapped("Uses your installed agent and its login. Messages, project details and requested images go to the provider.")
+        imgui.text_wrapped("Sign-in opens your browser. Messages, project details and requested images go to the provider.")
         imgui.pop_text_wrap_pos()
         _, self.tools.allow_output = imgui.checkbox("Allow saving and export", self.tools.allow_output)
         imgui.begin_disabled(self.busy)
         imgui.set_next_item_width(180 * self.app.ui_scale)
-        _, self.paths[self.provider] = imgui.input_text("Executable", self.paths[self.provider])
+        changed, self.paths[self.provider] = imgui.input_text("Executable", self.paths[self.provider])
+        if changed:
+            self.account.cancel()
+            self.account.state = "unknown"
         imgui.set_next_item_width(180 * self.app.ui_scale)
         _, self.model = imgui.input_text("Model", self.model)
         imgui.text_disabled("Leave model blank for the default.")
@@ -410,14 +441,14 @@ class Conversation:
         imgui.end_disabled()
         imgui.end_disabled()
         imgui.same_line()
-        if self.busy or self.sharing:
+        if self.run or self.connecting or self.sharing:
             if imgui.button("Stop"):
                 self.stop()
             if self.busy:
                 return
             imgui.same_line()
         imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + max(0, imgui.get_content_region_avail().x - 72*s))
-        imgui.begin_disabled(not self.prompt.strip() or not self.document)
+        imgui.begin_disabled(self.busy or not self.prompt.strip() or not self.document)
         imgui.push_style_color(imgui.Col_.button, V4(.18, .4, .68, 1))
         imgui.push_style_color(imgui.Col_.button_hovered, V4(.22, .49, .8, 1))
         if imgui.button("Send", V2(72*s, 0)) or submit:
@@ -433,6 +464,7 @@ class AssistantUI:
         self.app, self.config_dir = app, config_dir
         settings = app.settings.get("ai", {})
         self.paths = {"Codex": settings.get("codex", "codex"), "Claude Code": settings.get("claude", "claude")}
+        self.accounts = {provider: Account(provider) for provider in self.paths}
         self.legacy = settings.get("provider", "Codex")
         if self.legacy not in self.paths:
             self.legacy = "Codex"
@@ -456,7 +488,7 @@ class AssistantUI:
             while number in used:
                 number += 1
         tab = Conversation(self.app, self.config_dir, provider, number, self.paths, model,
-                           provider == self.legacy and number == 1)
+                           provider == self.legacy and number == 1, self.accounts[provider])
         self.tabs.append(tab)
         self.select = tab
         return tab
@@ -469,10 +501,14 @@ class AssistantUI:
 
     def close(self):
         self.settings()
+        for account in self.accounts.values():
+            account.cancel()
         for tab in self.tabs:
             tab.close()
 
     def tick(self):
+        for account in self.accounts.values():
+            account.poll()
         for tab in self.tabs:
             tab.tick()
 
@@ -544,4 +580,44 @@ class AssistantUI:
         if imgui.begin_popup("settings"):
             tab.draw_settings()
             imgui.end_popup()
+        self.draw_account(tab)
         tab.draw_chat()
+
+    def draw_account(self, tab):
+        account = tab.account
+        executable = self.paths[tab.provider]
+        if account.state == "unknown" and executable in ("codex", "claude"):
+            account.start(executable)
+        state = account.state
+        if state == "ready":
+            if time.monotonic() < account.confirm_until:
+                imgui.text_colored(V4(.47, .88, .78, 1), f"Signed in to {tab.provider}.")
+            return
+        if state == "checking":
+            imgui.text_disabled("Checking sign-in...")
+        elif state == "opening":
+            if imgui.button("Cancel"):
+                account.cancel()
+            imgui.same_line()
+            imgui.text_wrapped("Continue in your browser.")
+        elif state == "unsupported":
+            imgui.text_wrapped("Sign-in requires the Python source installation.")
+        elif state == "missing":
+            imgui.text_wrapped(f"Install {tab.provider} or select its executable in Settings.")
+            if imgui.button("Install guide"):
+                url = ("https://developers.openai.com/codex/cli/" if tab.provider == "Codex"
+                       else "https://code.claude.com/docs/en/setup")
+                threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+            imgui.same_line()
+            if imgui.button("Check again"):
+                account.start(executable)
+        else:
+            if state == "failed":
+                imgui.text_wrapped("Could not verify sign-in. Check your browser and connection, then retry.")
+            if state == "expired":
+                imgui.text_wrapped("Your session expired.")
+            imgui.push_style_color(imgui.Col_.button, V4(.18, .4, .68, 1))
+            imgui.push_style_color(imgui.Col_.button_hovered, V4(.22, .49, .8, 1))
+            if imgui.button("Sign in to " + tab.provider, V2(-1, 0)):
+                account.start(executable, login=True)
+            imgui.pop_style_color(2)
