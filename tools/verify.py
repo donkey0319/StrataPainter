@@ -13,7 +13,7 @@ Static checks (always run, stdlib only, nothing in the repo is imported):
                      dev tools are pinned, and the Python version stated in
                      README/docs matches the CI matrix
 
-Local suite: if tests/qualify.py exists (it is git-ignored and stays local),
+The ui lane runs the tracked verification/ui scenarios. If tests/qualify.py exists (it is git-ignored and stays local),
 it is run with the requested lanes in --development mode. The documented
 feature_check.py low-flow baseline failure is expected there; see
 docs/TESTING.md. Use --static to skip the local suite (CI does this).
@@ -199,7 +199,7 @@ def main() -> int:
     args = parser.parse_args()
 
     sources = python_sources()
-    check_syntax(sources)
+    check_syntax(sources + sorted((ROOT / "verification").rglob("*.py")))
     check_boundaries(sources)
     check_doc_links()
     check_format_version()
@@ -208,6 +208,11 @@ def main() -> int:
     check_dependencies()
 
     local_rc = 0 if args.static else run_local_suite(args.lanes)
+    if not args.static and "ui" in args.lanes:
+        print("RUN  UI scenarios, coverage, layout matrix and seeded interactions", flush=True)
+        ui_rc = subprocess.run([sys.executable, "-m", "verification.ui", "--matrix", "--stress", "16"],
+                               cwd=ROOT).returncode
+        local_rc = local_rc or ui_rc
 
     if FAILURES or local_rc:
         print(f"\nVERIFY FAILED ({len(FAILURES)} static problem(s)"

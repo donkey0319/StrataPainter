@@ -10,6 +10,10 @@
 
 ## Running checks
 
+The local UI lane runs [the tracked UI suite](../verification/ui/__main__.py) even without `tests/qualify.py`. Run `python -m verification.ui --suite conditional` for conditional controls, or select `catalog` or `workspace` for focused work. Run `python tools/verify.py --lanes gpu ui` for the full gate including scale and interaction checks. The runner uses a hidden OpenGL window and disposable preferences. Provider, picker and optional managed-color UI checks use simulated inputs.
+
+When behavior changes, update the relevant scenarios and every dependent verification script. Use `site_cases` in the run's `report.json` to locate existing coverage. The full run fails for unvisited ImGui call sites and supported commands that never execute. A visit only records execution of a widget call. Assert outcomes separately and review `not_interacted` and `unselected_options` for remaining gaps. Use `python -m verification.ui.compare REFERENCE_DIRECTORY RUN_DIRECTORY` for reviewed screenshot sets.
+
 Start with the one-command gate: `python tools/verify.py` runs the static checks (syntax, import boundaries, doc links, format version, AI doc names, code map and dependency consistency) and then the local cpu lane when `tests/` is present. `--static` skips the local suite (CI runs this plus ruff and mypy, configured in `pyproject.toml`, with tool versions pinned in `requirements-dev.txt`); `--lanes gpu ui` adds those lanes. Nothing is done while verify is red, apart from the known baseline failure below inside the local suite.
 
 Runtime dependencies in `requirements.txt` carry upper bounds; dev tools are pinned exactly. Before a release, freeze the qualified environment (`pip freeze` from the verified `.venv`) and record it with the release evidence, and bump bounds or pins only in their own change after local qualification. The mypy gate is incremental: `pyproject.toml` lists the modules it checks, and that list only grows as modules are annotated.

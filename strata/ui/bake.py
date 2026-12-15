@@ -247,11 +247,11 @@ class BakeUI:
 
     def correction_controls(self):
         app, e = self.app, self.app.engine
-        imgui.text_wrapped("Use dedicated unmasked paint layers. Binding hides their material channels. Paint the raw field, then rebake.")
+        imgui.text_wrapped("Select a dedicated unmasked paint layer. Binding hides its material channels. Paint the raw field, then rebake.")
         for kind, channel in (("ray", 4), ("distance", 3)):
             pid = getattr(e.ts.bake_settings, kind + "_correction_pid")
             owner = next((layer for layer in e._walk(e.ts.layers) if layer.pid == pid), None)
-            if imgui.button(f"Bind selected layer as {kind} correction"):
+            if imgui.button(f"Bind {kind} correction", V2(-1, 0)):
                 try:
                     if e.layer is None:
                         raise ValueError("Select a dedicated paint layer first")
@@ -260,11 +260,11 @@ class BakeUI:
                     app.msg(str(error))
             if pid:
                 imgui.text_wrapped((owner.name if owner is not None else "Missing field layer") + " (" + kind + ")")
-                if imgui.button(f"Clear {kind} correction"):
+                if imgui.button(f"Clear {kind} correction", V2(-1, 0)):
                     e.set_bake_correction(kind, None)
+                    continue
                 if owner is not None:
-                    imgui.same_line()
-                    if imgui.button(f"Paint {kind} correction"):
+                    if imgui.button(f"Paint {kind} correction", V2(-1, 0)):
                         e.select(owner)
                         e.brush.target, e.brush.tool, e.brush.mode = 0, 0, 0
                         e.brush.enabled = [index == channel for index in range(7)]

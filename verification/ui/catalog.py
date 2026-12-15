@@ -100,9 +100,9 @@ def utilities(d):
     with d.case("settings"):
         d.command("edit.settings")
         d.window("Settings")
-        d.click("Project protection", "Settings")
-        d.click("Memory and history", "Settings")
-        d.click("Reset layout", "Settings")
+        d.press("Project protection", "Settings")
+        d.press("Memory and history", "Settings")
+        d.press("Reset layout", "Settings")
         require(
             all(a.show[k] for k in ("Properties", "Layer Stack", "Assets")),
             "Panel reset",

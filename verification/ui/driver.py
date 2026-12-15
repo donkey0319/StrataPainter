@@ -14,19 +14,43 @@ from imgui_bundle import imgui as ui
 from PIL import Image
 
 from strata.app.window import App
+from strata.app.common import NA
 from strata.ui.assistant import Conversation
 from strata.ai.auth import Account
 from strata.ui.commands import Chord, _key_enum
 
 
-ITEMS = set(
-    """button small_button invisible_button image_button checkbox combo
-slider_float slider_int drag_float drag_float2 drag_int color_edit3 color_edit4 input_text input_float3
-input_text_with_hint input_text_multiline input_int input_float selectable
-begin_tab_item collapsing_header menu_item begin_menu radio_button tree_node
-begin_combo tab_item_button""".split()
-)
-WINDOWS = {"begin", "begin_popup_modal", "begin_popup", "begin_popup_context_item"}
+# Include every scalar/vector variant offered by the installed binding.
+ITEMS = {
+    name
+    for name in dir(ui)
+    if name.endswith("button")
+    or name.startswith(
+        (
+            "input_",
+            "drag_",
+            "slider_",
+            "v_slider_",
+            "checkbox",
+            "color_edit",
+            "color_picker",
+        )
+    )
+} | {
+    "combo",
+    "begin_combo",
+    "list_box",
+    "begin_list_box",
+    "selectable",
+    "begin_tab_item",
+    "collapsing_header",
+    "menu_item",
+    "menu_item_simple",
+    "begin_menu",
+    "tree_node",
+    "tree_node_ex",
+}
+WINDOWS = {"begin"} | {name for name in dir(ui) if name.startswith("begin_popup")}
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -35,10 +59,14 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+def site_id(path, line, kind):
+    return f"{Path(path).relative_to(ROOT).as_posix()}:{line}:{kind}"
+
+
 def inventory():
     sites = {}
     for package in ("app", "ui"):
-        for path in sorted((ROOT / "strata" / package).glob("*.py")):
+        for path in sorted((ROOT / "strata" / package).rglob("*.py")):
             source = path.read_text(encoding="utf-8")
             for node in ast.walk(ast.parse(source)):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
@@ -47,7 +75,7 @@ def inventory():
                         name in ITEMS | WINDOWS
                         and ast.unparse(node.func.value) == "imgui"
                     ):
-                        sites[f"{path.name}:{node.lineno}:{name}"] = ast.unparse(node)[
+                        sites[site_id(path, node.lineno, name)] = ast.unparse(node)[
                             :140
                         ]
     return sites
@@ -57,8 +85,12 @@ class Driver:
     def __init__(self, out):
         self.out = out
         self.sites = inventory()
+        self.site_cases = {}
+        self.site_keys = {}
         self.controls, self.commands, self.results = {}, {}, []
         self.active_case = None
+        self.scroll_target = None
+        self.submitted = []
         self.observed_windows = set()
         self.seen, self.windows, self.items = set(), {}, []
         self.failures = 0
@@ -113,8 +145,13 @@ class Driver:
     def observe(self, kind, original):
         def widget(*args, **kwargs):
             frame = sys._getframe(1)
-            site = f"{Path(frame.f_code.co_filename).name}:{frame.f_lineno}:{kind}"
+            location = (frame.f_code.co_filename, frame.f_lineno, kind)
+            if location not in self.site_keys:
+                self.site_keys[location] = site_id(*location)
+            site = self.site_keys[location]
             self.seen.add(site)
+            if self.active_case:
+                self.site_cases.setdefault(site, set()).add(self.active_case["name"])
             result = original(*args, **kwargs)
             value = result[0] if isinstance(result, tuple) else result
             label = str(args[0] if args else kwargs.get("label", ""))
@@ -128,6 +165,9 @@ class Driver:
             if window.skip_items:
                 return result
             lo, hi = ui.get_item_rect_min(), ui.get_item_rect_max()
+            self.submitted.append((label, window.name))
+            if self.scroll_target == (label, window.name):
+                ui.set_scroll_here_y(0.5)
             key = f"{window.name}/{label}@{site}#{ui.get_item_id()}"
             data = self.controls.setdefault(key, dict(visible=False, changed=False))
             visible = ui.is_item_visible()
@@ -169,6 +209,7 @@ class Driver:
             self.io.display_size = glfw.get_window_size(a.window)
             self.io.delta_time = 1 / 60
             self.items.clear()
+            self.submitted.clear()
             self.windows.clear()
             a.frame()
             if a.pending and a._pending_shown >= 2:
@@ -227,6 +268,30 @@ class Driver:
     def click(self, label, window="", fraction=0.5):
         self.drag(self.point(label, window, fraction))
 
+    def reveal(self, label, window=""):
+        targets = [
+            item for item in self.submitted if item[0] == label and window in item[1]
+        ]
+        require(len(targets) == 1, f"{window}/{label} submitted {len(targets)} times")
+        self.scroll_target = targets[0]
+        try:
+            self.frames(2)
+        finally:
+            self.scroll_target = None
+        self.frames(2)
+        self.point(label, window)
+
+    def press(self, label, window="", fraction=0.5):
+        self.reveal(label, window)
+        self.click(label, window, fraction)
+
+    def matching(self, part, window=""):
+        matches = [
+            text for text, win in self.submitted if part in text and window in win
+        ]
+        require(len(matches) == 1, f"{part} matched {matches}")
+        return matches[0]
+
     def select_next(self, label, window=""):
         original = self.io.config_flags
         try:
@@ -280,7 +345,16 @@ class Driver:
     @contextmanager
     def case(self, name, capture=False):
         start = time.monotonic()
-        self.active_case = row = dict(name=name, passed=False, commands=[], clicks=[])
+        caller = sys._getframe(1)
+        # contextlib enters the generator on behalf of the scenario.
+        source = caller.f_back.f_code if caller.f_back else caller.f_code
+        self.active_case = row = dict(
+            name=name,
+            scenario=f"{Path(source.co_filename).name}:{source.co_name}",
+            passed=False,
+            commands=[],
+            clicks=[],
+        )
         try:
             yield
             if capture:
@@ -302,9 +376,26 @@ class Driver:
             self.results.append(row)
             self.active_case = None
 
+    def check_coverage(self):
+        # A new UI branch or command must have a reachable scenario in a full run.
+        missing = sorted(self.sites.keys() - self.seen)
+        uncalled = [
+            cid
+            for cid, entry in self.commands.items()
+            if not entry["calls"] and self.app.reg[cid].category != NA
+        ]
+        with self.case("ui-inventory"):
+            require(
+                not missing and not uncalled,
+                f"Unvisited UI sites: {missing}; untested commands: {uncalled}",
+            )
+
     def finish(self):
         a = self.app
         report = dict(
+            site_count=len(self.sites),
+            visited_count=len(self.sites.keys() & self.seen),
+            site_cases={k: sorted(self.site_cases.get(k, ())) for k in self.sites},
             results=self.results,
             commands=self.commands,
             controls=self.controls,
@@ -337,6 +428,7 @@ class Driver:
             "failed,",
             len(report["uncalled"]),
             "uncalled commands",
+            f"({report['visited_count']}/{report['site_count']} UI sites visited)",
         )
         self.stack.close()
         a.assistant_ui.close()

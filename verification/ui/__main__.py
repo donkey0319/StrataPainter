@@ -9,7 +9,7 @@ import tempfile
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--suite", choices=("all", "workspace", "catalog"), default="all"
+        "--suite", choices=("all", "workspace", "catalog", "conditional"), default="all"
     )
     parser.add_argument(
         "--matrix", action="store_true", help="Exercise additional sizes and scales"
@@ -38,7 +38,13 @@ def main():
 
     driver = Driver(out)
     try:
-        if args.suite != "workspace":
+        if args.suite in ("all", "conditional"):
+            from .conditional import conditional
+
+            conditional(driver)
+            driver.app._close_project()
+            driver.frames(5)
+        if args.suite in ("all", "catalog"):
             from .catalog import catalog
 
             catalog(driver)
@@ -46,8 +52,10 @@ def main():
                 driver.app._close_project()
                 driver.app.new_unit = 0
                 driver.frames(5)
-        if args.suite != "catalog":
+        if args.suite in ("all", "workspace"):
             run(driver, args)
+        if args.suite == "all":
+            driver.check_coverage()
     finally:
         driver.finish()
     return int(bool(driver.failures))
