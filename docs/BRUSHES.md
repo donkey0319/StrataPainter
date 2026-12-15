@@ -9,6 +9,19 @@ normalized object coordinates, and radial count. Search the Properties panel to
 isolate controls. Brush controls are session settings, saved with the project;
 they do not add document undo steps. Each resulting stroke is one undo action.
 
+Backface angle sets the maximum angle between the surface normal and the
+direction toward the viewer. The default of 90° allows visible front-facing
+surfaces to receive the same brush flow, even at shallow angles. Lower values
+exclude steeper surfaces entirely. Existing projects retain their saved value.
+If an older project skips the top of the cube, set Backface angle to 90° and
+repaint the affected area. Previously painted pixels keep their stored opacity.
+Use the Base Color view to inspect paint without material lighting.
+
+On the default rounded cube, a GPU check at 60% flow measured 60% center
+opacity on the front, side and top. Strokes across both rounded edges retained
+the selected color. Custom angle cutoffs passed in perspective and orthographic
+views.
+
 Fast drags in 3D and UV views sample the path between frames when movement
 exceeds three brush diameters with Lazy Mouse off. Intermediate samples follow
 the visible surface and interpolate pressure. A sample on empty space or another

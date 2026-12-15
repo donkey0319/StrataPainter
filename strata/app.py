@@ -3300,7 +3300,8 @@ class App:
         if self._row("2D alignment"):
             imgui.text_wrapped("UV strokes align in texture space. Object symmetry and polygon fill use 3D.")
         self.p_combo("Alignment", b, "alignment", ALIGNMENTS, dirty=False, tip="3D alignment; 2D strokes always align in UV space")
-        self.p_slider("Backface angle", b, "backface", 1, 180, "%.0f deg")
+        self.p_slider("Backface angle", b, "backface", 1, 180, "%.0f deg",
+                      tip="Paint up to this angle from the view at full brush strength. Use 90° for all front-facing surfaces.")
         self.p_check("Follow angle", b, "follow_path", dirty=False)
         for label, attr in (("Size jitter", "size_jitter"), ("Flow jitter", "flow_jitter"),
                             ("Angle jitter", "angle_jitter"), ("Position jitter", "pos_jitter")):

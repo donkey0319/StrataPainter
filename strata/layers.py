@@ -426,7 +426,7 @@ class Brush:
     angle_jitter: float = 0.0
     pos_jitter: float = 0.0
     alignment: int = 1                 # ALIGNMENTS index (Tangent | Wrap)
-    backface: float = 80.0             # degrees: surfaces turned further than this from the view are skipped
+    backface: float = 90.0             # degrees: surfaces turned further than this from the view are skipped
     size_space: int = 0                # SIZE_SPACES index
     size_obj: float = 0.06             # brush diameter as a fraction of the mesh size (Object space)
     size_uv: float = 0.03              # brush diameter in UV units (UV space)

@@ -1157,8 +1157,14 @@ float dabAlpha() {
         if (d >= 1.0) return -1.0;
         a *= 1.0 - smoothstep(u_hardness * 0.999, 1.0, d);
     }
-    vec3 V = normalize(u_campos - P);
-    if (u_uvView == 0) a *= smoothstep(u_backCos - 0.05, u_backCos + 0.15, dot(N, V));
+    // The angle controls eligibility only. Fading flow here permanently
+    // washes out paint on visible surfaces seen at a shallow angle.
+    if (u_uvView == 0) {
+        // Orthographic rays are parallel to the negative depth gradient.
+        vec3 V = u_vp[0][3] == 0.0 && u_vp[1][3] == 0.0 && u_vp[2][3] == 0.0
+            ? -transpose(mat3(u_vp))[2] : u_campos - P;
+        if (dot(N, normalize(V)) < u_backCos) return -1.0;
+    }
     if (u_occl == 1) {
         vec2 s = g_screen;
         if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) return -1.0;
