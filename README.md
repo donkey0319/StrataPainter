@@ -343,6 +343,10 @@ To use your own chat window, select **Codex** or **Claude Code** and click
 agent once when prompted. Click Connect again for each project you want to
 share. **Stop** ends access. Other agents can use **Settings > Copy external
 MCP connection**.
+
+External shell agents can use the shared project through
+`python -m strata live list` and `python -m strata live inspect --get selected_layer`.
+See [live CLI examples](docs/AI_ASSISTANT.md#live-cli) for multi-step edits and compact output.
 Chat history stays in local Strata settings, separate from portable projects.
 Source installations are supported; frozen integration is not yet qualified.
 See [setup, tools, privacy and limits](docs/AI_ASSISTANT.md).

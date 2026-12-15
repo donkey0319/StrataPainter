@@ -1,4 +1,4 @@
-"""Headless batch delivery CLI. GUI startup remains run.py."""
+"""Headless batch delivery and live project control. GUI startup remains run.py."""
 import argparse
 from contextlib import contextmanager,redirect_stdout
 import json
@@ -46,6 +46,8 @@ def run_job(engine,job,registry=None,base=None):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("--extension",action="append",default=[],help="Explicitly import a trusted API v1 Python module")
     commands=parser.add_subparsers(dest="command",required=True)
+    from .ai.live import add_parser,execute
+    add_parser(commands)
     commands.add_parser("commands",help="List built-in/explicit extension signatures")
     commands.add_parser("capabilities",help="Probe optional render/particle packages without creating GL")
     batch=commands.add_parser("batch",help="Execute a versioned JSON job");batch.add_argument("job")
@@ -53,6 +55,10 @@ def main(argv=None):
     render.add_argument("bundle");render.add_argument("output");render.add_argument("--size",type=int,default=512);render.add_argument("--samples",type=int,default=32);render.add_argument("--backend",default="blender_cycles")
     args=parser.parse_args(argv)
     try:
+        if args.command=="live":
+            if args.extension:raise ValueError("Live commands do not load extensions")
+            print(json.dumps(execute(args),separators=(",",":"),allow_nan=False))
+            return 0
         registry=builtins()
         for module in args.extension:
             with redirect_stdout(sys.stderr):load_extension(registry,module)

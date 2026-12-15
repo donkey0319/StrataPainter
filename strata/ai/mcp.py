@@ -14,20 +14,24 @@ import urllib.parse
 import urllib.request
 
 
-def rpc(method, params, live=None):
+def connection(live):
     if live is None:
-        url = os.environ.get("STRATA_BRIDGE_URL", "")
-        token = os.environ.get("STRATA_BRIDGE_TOKEN", "")
-    else:
-        # Clients may discover tools before Strata starts and keep stdio open
-        # across projects. Never cache credentials between calls.
-        if method == "tools/list":
-            return json.loads((live / "tools.json").read_text(encoding="utf-8"))
-        try:
-            session = json.loads((live / "session.json").read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            raise RuntimeError("Open a project in Strata Painter and click Connect in Window > AI Assistant.")
-        url, token = session["url"], session["token"]
+        return os.environ.get("STRATA_BRIDGE_URL", ""), os.environ.get("STRATA_BRIDGE_TOKEN", "")
+    try:
+        session = json.loads((live / "session.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise RuntimeError("Open a project in Strata Painter and click Connect external in Window > AI Assistant.")
+    return session["url"], session["token"]
+
+
+def rpc(method, params, live=None):
+    # MCP clients may stay open across projects. Read credentials on each call.
+    if live is not None and method == "tools/list":
+        return json.loads((live / "tools.json").read_text(encoding="utf-8"))
+    return request_rpc(*connection(live), method, params, external=live is not None)
+
+
+def request_rpc(url, token, method, params, *, external=True):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or parsed.path != "/rpc":
         raise ValueError("Start a Strata AI connection and supply its loopback URL")
@@ -44,7 +48,7 @@ def rpc(method, params, live=None):
         with opener.open(request, timeout=125) as response:
             result = json.load(response)
     except urllib.error.URLError:
-        if live is None:
+        if not external:
             raise
         raise RuntimeError("Strata is unavailable. Check AI Assistant before retrying the operation.")
     if "error" in result:

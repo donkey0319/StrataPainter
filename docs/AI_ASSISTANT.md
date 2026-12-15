@@ -80,6 +80,36 @@ allows discovery with Strata closed. Live calls read temporary credentials
 from that directory each time. Stop, project changes and normal exit revoke
 the credentials. Treat the session file as private.
 
+## Live CLI
+
+External shell agents can use the shared project after **Connect external**.
+Run from the source checkout with the project Python. The default session is
+Codex. Add `--provider claude` for Claude Code or `--provider env` for the
+bridge environment described below. Keep credentials out of command lines.
+The built-in chat continues to use MCP.
+
+```powershell
+python -m strata live list
+python -m strata live schema layer_configure
+python -m strata live inspect --get selected_layer
+'[["layer_add",{"kind":"fill","name":"Steel"}],["layer_configure",{"values":{"metal":1,"rough":0.3}}],["inspect"]]' | python -m strata live run - --get selected_layer
+python -m strata live viewport --png steel.png
+```
+
+`list` and `schema TOOL` work offline. Each tool accepts a JSON object as
+one argument or `-` for UTF-8 stdin (1 MiB maximum). `run` checks the input
+schemas of 1–64 `[tool, arguments]` steps before sending any. Omit empty
+arguments. Steps share one session and stop on error. Other edits can
+interleave. Use explicit persistent IDs for existing targets. Inspect before
+retrying because earlier steps can remain applied. Undo works per operation.
+
+Only the final result reaches stdout as compact JSON. Use `--get sets.0.name`
+for one field or `--quiet` for the completed count. End with `viewport` and
+`--png FILE` to write a new local image instead of printing image data.
+Project saves and texture exports require the panel's file output permission.
+Failures exit 2 with details on stderr. The separate `batch` command creates
+its own engine for jobs such as project creation and loading.
+
 ## Use the built-in chat
 
 Select **Codex** or **Claude Code**. Under **Settings**, set the executable's
