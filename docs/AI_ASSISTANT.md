@@ -17,6 +17,11 @@ Drag within a message to select text. Press **Ctrl+C** or **Cmd+C** to copy.
 Right-click copies the selection or the entire message if nothing is selected.
 Hover over an action count to see tool names.
 
+Chat renders Markdown headings (`#` through `######`), bold and italic text,
+bullets, numbered lists, quotes, dividers, inline and fenced code, and pipe
+tables with a separator row. Wide tables switch to labeled values in narrow
+panels. Copying a whole message preserves the original Markdown.
+
 Use `$...$` or `\(...\)` for inline LaTeX math and `$$...$$` or `\[...\]` for
 display equations. MicroTeX renders math locally. A selected formula copies
 as its original source. Code spans, fenced code and incomplete math stay literal.

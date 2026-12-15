@@ -74,6 +74,9 @@ def apply_theme():
     s.set_color_(C.slider_grab_active, V4(0.62, 0.63, 0.65, 1.0))
 
 
+chat_fonts = {}
+
+
 def load_fonts(px: float = 15.0) -> bool:
     """Text font plus Font Awesome icons merged into it. Returns True if icons are available."""
     global _icons_loaded
@@ -94,6 +97,11 @@ def load_fonts(px: float = 15.0) -> bool:
             _icons_loaded = True
         except Exception:
             _icons_loaded = False
+    chat_fonts.clear()
+    for style, weight in enumerate(("RegularItalic", "Bold", "BoldItalic"), 1):
+        path = os.path.join(base, "Roboto", f"Roboto-{weight}.ttf")
+        if os.path.exists(path):
+            chat_fonts[style] = io.fonts.add_font_from_file_ttf(path, px)
     return _icons_loaded
 
 

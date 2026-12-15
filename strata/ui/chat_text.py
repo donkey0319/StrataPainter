@@ -1,4 +1,4 @@
-"""Selectable chat runs with source offsets for both text and MicroTeX formulas."""
+"""Selectable Markdown and MicroTeX chat with original message offsets."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,16 +8,13 @@ import re
 import imgui_bundle
 from imgui_bundle import imgui
 
-from .theme import V2, col32
+from .chat_markdown import Markdown
+from .theme import V2, chat_fonts, col32
 
 
-# Treat code as literal text and leave unfinished delimiters alone while streaming.
-_MARKUP = re.compile(
-    r"```[\s\S]*?(?:```|\Z)|`[^`\n]*`|"
-    r"(?<!\\)(?:\$\$[\s\S]{1,1024}?(?<!\\)\$\$|"
-    r"\\\[[\s\S]{1,1024}?\\\]|\\\([\s\S]{1,1024}?\\\)|"
-    r"(?<!\$)\$(?![\s$])[^$\n]{1,1024}?(?<![\s\\])\$(?![\d$]))"
-)
+def push_size(font, size):
+    style = imgui.get_style()
+    imgui.push_font(font, size / (style.font_scale_main * style.font_scale_dpi))
 
 
 def render_math(source, size, display):
@@ -50,15 +47,26 @@ class Run:
     height: float
     math: tuple | None = None
     y: float = 0
+    font: object = None
+    code: bool = False
+
+    def measure(self, text, index):
+        push_size(self.font, self.height)
+        width = imgui.calc_text_size(text[self.start:index]).x
+        imgui.pop_font()
+        return width
 
 
-class Layout:
-    def __init__(self, text, wrap, size, formula):
+class Flow:
+    """A wrapped paragraph or table cell, with coordinates local to the cell."""
+    def __init__(self, md, start, end, wrap, size, formula, bold=False):
+        text = md.text
+        self.start, self.end = start, end
         self.text = text
         self.rows = []
         self.width = self.height = x = 0
         row = []
-        font = imgui.get_font()
+        regular = imgui.get_font()
 
         def finish():
             nonlocal x, row
@@ -72,7 +80,7 @@ class Layout:
                 self.rows.append((self.height, row))
             x, row = 0, []
 
-        def plain(start, end):
+        def plain(start, end, font, code):
             nonlocal x
             while start < end:
                 if text[start] == "\n":
@@ -91,7 +99,7 @@ class Layout:
                     continue
                 part = chunk[:count]
                 width = imgui.calc_text_size(part).x
-                row.append(Run(start, start + len(part), x, width, size * .8, size))
+                row.append(Run(start, start + len(part), x, width, size * .8, size, font=font, code=code))
                 start += len(part)
                 x += width
                 if len(part) < len(chunk):
@@ -99,18 +107,29 @@ class Layout:
                     while start < end and text[start] == " ":
                         start += 1
 
-        cursor = 0
-        for match in _MARKUP.finditer(text):
-            token = match[0]
-            if token.startswith("`"):
-                continue
-            display = token.startswith(("$$", r"\["))
-            n = 1 if token.startswith("$") and not display else 2
-            key = (token[n:-n].strip(), size, display)
-            image = formula(key)
+        for a, b, style, token in md.spans(start, end):
+            image = None
+            code = token and text[a] == "`"
+            if token and not code:
+                display = text.startswith(("$$", r"\["), a)
+                n = 1 if text[a] == "$" and not display else 2
+                key = (text[a+n:b-n].strip(), size, display)
+                image = formula(key)
             if image is None:
+                if code and text.startswith("```", a):
+                    if text[a:b].endswith("```") and b-a >= 6:
+                        b -= 3
+                    newline = text.find("\n", a+3, b)
+                    a = newline+1 if newline >= 0 else a+3
+                elif code:
+                    a, b = a+1, b-1
+                font = chat_fonts.get(style | (2 if bold else 0), regular)
+                push_size(font, size)
+                try:
+                    plain(a, b, font, code)
+                finally:
+                    imgui.pop_font()
                 continue
-            plain(cursor, match.start())
             scale = min(1, wrap / image.width)
             w, h = image.width * scale, image.height * scale
             if row and (display or x + w > wrap):
@@ -118,21 +137,17 @@ class Layout:
             if display:
                 self.height += size * .4
                 x = (wrap - w) / 2
-            row.append(Run(match.start(), match.end(), x, w, image.baseline_y * scale, h, key))
+            row.append(Run(a, b, x, w, image.baseline_y * scale, h, key))
             x = wrap if display else x + w
-            cursor = match.end()
             if display:
                 finish()
                 self.height += size * .4
-                if text[cursor:cursor+1] == "\n":
-                    cursor += 1
-        plain(cursor, len(text))
         if row or not self.rows:
             finish()
 
     def offset(self, x, y):
         if y < 0:
-            return 0
+            return self.start
         for bottom, row in self.rows:
             if y >= bottom:
                 continue
@@ -144,15 +159,140 @@ class Layout:
                 lo, hi = run.start, run.end
                 while lo < hi:
                     mid = (lo + hi) // 2
-                    edge = imgui.calc_text_size(self.text[run.start:mid+1]).x
-                    left = imgui.calc_text_size(self.text[run.start:mid]).x
+                    edge = run.measure(self.text, mid+1)
+                    left = run.measure(self.text, mid)
                     if x - run.x < (edge + left) / 2:
                         hi = mid
                     else:
                         lo = mid + 1
                 return lo
             return row[-1].end
+        return self.end
+
+
+class Layout:
+    """Arrange flows, retaining a hit box for every selectable table cell."""
+
+    def __init__(self, text, wrap, size, formula):
+        self.text = text
+        self.rows, self.boxes, self.decorations = [], [], []
+        self.wrap = wrap
+        self.width = self.height = 0
+        md = Markdown(text)
+        for block in md.blocks():
+            if block.marker == "rule":
+                self.decorations.append(("rule", 0, self.height + size*.5, wrap, 1))
+                self.width = wrap
+                self.height += size
+                continue
+            if block.align:
+                if block.row == 0:
+                    header = block.cells
+                    if self.height:
+                        self.height += size * .3
+                if len(header) > 2 and wrap / len(header) < size * 5.1:
+                    # Narrow panels show one header/value pair per line.
+                    if block.header_only:
+                        for label in header:
+                            self.table_row(md, [label], (0,), wrap, size, formula, 0)
+                    elif block.row:
+                        for label, value in zip(header, block.cells):
+                            self.table_row(md, [label, value], (0, 0), wrap, size, formula,
+                                           block.row, stacked=True)
+                        self.height += size * .4
+                else:
+                    self.table_row(md, block.cells, block.align, wrap, size, formula, block.row)
+                continue
+            a, b = block.cells[0]
+            if a == b:
+                self.height += size * .55
+                continue
+            marker = block.marker
+            heading = marker.startswith("#")
+            scale = (1.48, 1.32, 1.18, 1.12, 1.06, 1)[len(marker)-1] if heading else 1
+            left = 0
+            if heading and self.height:
+                self.height += size * .25
+            if marker and not heading:
+                indent = min(block.indent * size * .47, wrap * .3)
+                left = indent + size
+                if marker[0].isdigit():
+                    left = indent + imgui.calc_text_size(marker).x + size * .35
+                self.decorations.append((marker, indent, self.height, size, 0))
+                left = min(left, wrap * .7)
+            flow = Flow(md, a, b, wrap-left, round(size*scale), formula, heading)
+            if marker == ">":
+                self.decorations[-1] = (marker, indent, self.height, flow.height, 0)
+            self.place(flow, left, self.height, wrap, self.height + flow.height)
+            self.width = max(self.width, left + flow.width)
+            self.height += flow.height
+            if heading:
+                self.height += size * .38
+            elif marker:
+                self.height += size * .22
+
+    def place(self, flow, x, y, right, bottom):
+        self.boxes.append((right, bottom, y, flow))
+        for _, runs in flow.rows:
+            for r in runs:
+                r.x += x
+                r.y += y
+        self.rows.extend(flow.rows)
+
+    def table_row(self, md, cells, align, wrap, size, formula, row, stacked=False):
+        width = wrap / len(cells)
+        if width < size * 5:
+            size = round(size * .88)
+        pad = size * .35
+        content = width - pad*2
+        flows = [Flow(md, a, b, content, size, formula, row == 0 or (stacked and i == 0))
+                 for i, (a, b) in enumerate(cells)]
+        height = max(f.height for f in flows) + 2*pad
+        for i, flow in enumerate(flows):
+            kind = "head" if not row or (stacked and not i) else "odd" if row % 2 else "even"
+            self.decorations.append((kind, i*width, self.height, width, height))
+            dx = max(0, content-flow.width)*align[i]
+            self.place(flow, i*width + pad + dx, self.height + pad,
+                       (i+1)*width, self.height + height)
+        self.width = wrap
+        self.height += height
+
+    def offset(self, x, y):
+        x = min(x, self.wrap - .01)
+        for right, bottom, top, flow in self.boxes:
+            if y < bottom and x <= right:
+                return flow.offset(x, y-top)
         return len(self.text)
+
+    def selection(self, first, last):
+        # Adjacent runs can share a pixel boundary with invisible Markdown
+        # delimiters between them. Copy only the visible range at either edge.
+        visible = [r for _, runs in self.rows for r in runs if first < r.end and last > r.start]
+        if not visible:
+            return ""
+        start = max(first, min(r.start for r in visible))
+        end = min(last, max(r.end for r in visible))
+        return self.text[start:end]
+
+    def decorate(self, draw, x, y):
+        colors = {"head": (.25, .34, .46), "odd": (.14, .17, .21), "even": (.16, .19, .24)}
+        accent = col32(.55, .81, 1)
+        for kind, dx, dy, w, h in self.decorations:
+            pos = V2(x+dx, y+dy)
+            if kind in colors:
+                end = V2(pos.x+w, pos.y+h)
+                if imgui.is_rect_visible(pos, end):
+                    draw.add_rect_filled(pos, end, col32(*colors[kind]))
+                    draw.add_rect(pos, end, col32(.35, .41, .48))
+            elif kind == "rule":
+                draw.add_line(pos, V2(pos.x+w, pos.y), col32(.4, .46, .54))
+            elif kind[0].isdigit():
+                draw.add_text(pos, accent, kind)
+            elif kind == ">":
+                draw.add_rect_filled(pos, V2(pos.x+3, pos.y+w), accent)
+            else:
+                draw.add_circle_filled(V2(pos.x+w*.35, pos.y+w*.52), w*.15, accent)
+
 
 
 class ChatText:
@@ -186,7 +326,8 @@ class ChatText:
                 and not io.want_text_input and (io.key_ctrl or io.key_super)
                 and imgui.is_key_pressed(imgui.Key.c, False)):
             first, last = sorted((self.anchor, self.caret))
-            imgui.set_clipboard_text(self.selected["text"][first:last])
+            layout = self.layouts[id(self.selected)][1]
+            imgui.set_clipboard_text(layout.selection(first, last))
 
     def formula(self, key):
         if key not in self.formulas:
@@ -221,7 +362,8 @@ class ChatText:
                 imgui.set_scroll_y(imgui.get_scroll_y() + max(-20, min(20, delta)))
         first, last = sorted((self.anchor, self.caret)) if self.selected is message else (0, 0)
         if imgui.is_item_clicked(imgui.MouseButton_.right):
-            imgui.set_clipboard_text(layout.text[first:last] if first != last else layout.text)
+            imgui.set_clipboard_text(layout.selection(first, last) if first != last else layout.text)
+        layout.decorate(draw, x, y)
         for _, row in layout.rows:
             for r in row:
                 pos = V2(x+r.x, y+r.y)
@@ -229,8 +371,8 @@ class ChatText:
                 if not imgui.is_rect_visible(pos, end):
                     continue
                 if first < r.end and last > r.start:
-                    left = imgui.calc_text_size(layout.text[r.start:first]).x if first > r.start else 0
-                    right = imgui.calc_text_size(layout.text[r.start:last]).x if last < r.end else r.width
+                    left = r.measure(layout.text, first) if first > r.start else 0
+                    right = r.measure(layout.text, last) if last < r.end else r.width
                     draw.add_rect_filled(V2(pos.x+left, pos.y), V2(pos.x+right, end.y), col32(.15, .49, .8))
                 if r.math:
                     if r.math not in self.textures:
@@ -238,4 +380,5 @@ class ChatText:
                         self.textures[r.math] = ctx.texture((f.width, f.height), 4, f.pixels_as_array().tobytes())
                     draw.add_image(imgui.ImTextureRef(self.textures[r.math].glo), pos, end)
                 else:
-                    draw.add_text(pos, col32(.96, .97, 1), layout.text[r.start:r.end])
+                    color = col32(.57, .9, .85) if r.code else col32(.96, .97, 1)
+                    draw.add_text(r.font, r.height, pos, color, layout.text[r.start:r.end])
