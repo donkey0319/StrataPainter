@@ -1,12 +1,11 @@
 """Context-dependent controls on a fresh project with a single paint layer."""
 
-import os
 from pathlib import Path
 from unittest.mock import patch
 
 from imgui_bundle import imgui as ui
 from strata.ui.theme import ICON
-from .driver import require
+from .driver import fixture_font, require
 
 
 def editors(d):
@@ -97,7 +96,7 @@ def surface_objects(d):
     # Keep the editor clear of the UV viewport during point placement.
     ui.set_window_pos(name, ui.ImVec2(35, 65))
     d.frames(4)
-    font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "arial.ttf"
+    font = fixture_font()
     with d.case("text-label", True):
         require(font.is_file(), "Fixture font unavailable")
         editor.font = str(font)

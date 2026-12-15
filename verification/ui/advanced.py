@@ -1,12 +1,10 @@
 """Multi-set bake inputs, tile diagnostics and authored ribbon controls."""
 
-import os
-from pathlib import Path
 
 from imgui_bundle import imgui as ui
 from strata.ui.theme import ICON
 
-from .driver import require
+from .driver import fixture_font, require
 
 
 def advanced(d, mesh, image, pick):
@@ -121,9 +119,7 @@ def ribbon(d, image, pick):
     a, e = d.app, d.app.engine
     a._new_project("Rounded Cube", 128)
     layer = e.add_authored_path([(0.40, 0.66), (0.55, 0.67), (0.50, 0.83)], "ribbon")
-    a.authored_ui.font = str(
-        Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "arial.ttf"
-    )
+    a.authored_ui.font = str(fixture_font())
     d.command("layer.authored")
     with d.case("ribbon-caption", True):
         d.press("Use selected font on ribbon")

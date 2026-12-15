@@ -3,6 +3,7 @@
 import ast
 from contextlib import contextmanager, ExitStack
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -52,6 +53,16 @@ ITEMS = {
 }
 WINDOWS = {"begin"} | {name for name in dir(ui) if name.startswith("begin_popup")}
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def fixture_font():
+    """Arial on Windows (keeps local evidence stable), else a TTF shipped with imgui_bundle."""
+    import imgui_bundle
+
+    arial = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "arial.ttf"
+    if arial.is_file():
+        return arial
+    return Path(imgui_bundle.__file__).parent / "assets" / "fonts" / "Roboto" / "Roboto-Regular.ttf"
 
 
 def require(condition, message):
