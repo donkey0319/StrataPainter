@@ -10,7 +10,17 @@ No extra Python dependencies or model training are required.
 
 Choose **+ Agent** to open Codex or Claude Code, including another tab for the
 same provider. Press **Enter** to send or **Ctrl+Enter** for a line break.
-Right-click a message to copy it. Hover over an action count to see tool names.
+Double-click or right-click a tab to rename it. **Reset** restores its provider
+label. Names persist across restarts and leave the agent session unchanged.
+
+Drag within a message to select text. Press **Ctrl+C** or **Cmd+C** to copy.
+Right-click copies the selection or the entire message if nothing is selected.
+Hover over an action count to see tool names.
+
+Use `$...$` or `\(...\)` for inline LaTeX math and `$$...$$` or `\[...\]` for
+display equations. MicroTeX renders math locally. A selected formula copies
+as its original source. Code spans, fenced code and incomplete math stay literal.
+This supports math expressions up to 1,024 characters, not full TeX documents.
 
 Each tab has its own conversation, draft, model, file permissions and Stop
 control. Tabs can work in parallel on the **same live project**. Edits from

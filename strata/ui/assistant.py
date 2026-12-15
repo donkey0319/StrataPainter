@@ -20,6 +20,7 @@ from ..ai_auth import Account, login_required
 from ..ai_bridge import Bridge
 from ..ai_providers import AgentRun
 from ..ai_tools import StrataTools, capture_size
+from .chat_text import ChatText
 from .theme import ICON, V2, V4, col32
 
 
@@ -28,6 +29,9 @@ class Conversation:
         self.account = account
         self.provider, self.number = provider, number
         self.label = provider if number == 1 else f"{provider} {number}"
+        self.title = ""
+        self.chat_text = ChatText()
+        self.welcome = {"role": self.label, "text": "What are you working on? I can inspect your view, suggest materials or edit your layers."}
         self.key = provider.split()[0].lower() + str(number)
         self.paths, self.model = paths, model
         self.unread = self.manual = self.reading = False
@@ -131,6 +135,7 @@ class Conversation:
         self.status = "Stopped. Completed edits remain in native undo history."
 
     def close(self):
+        self.chat_text.clear()
         self.stop()
         self.save_history()
 
@@ -140,6 +145,7 @@ class Conversation:
         document = hashlib.sha256(identity.encode()).hexdigest() if identity else None
         instance = (id(e.mesh), id(e.sets))
         if document != self.document or instance != self.project_instance:
+            self.chat_text.clear()
             self.save_history()
             self.stop()
             self.run = None
@@ -351,7 +357,8 @@ class Conversation:
             imgui.close_current_popup()
         imgui.end_disabled()
 
-    def bubble(self, role, text):
+    def bubble(self, message):
+        role = message["role"]
         s = self.app.ui_scale
         width = imgui.get_content_region_avail().x
         pos = imgui.get_cursor_screen_pos()
@@ -365,12 +372,13 @@ class Conversation:
             accent = (1, .62, .59)
         pad = 11 * s
         wrap = max(48 * s, min(500 * s, width * .88 - pad * 2))
-        size = imgui.calc_text_size(text, False, wrap)
-        w = max(size.x, imgui.calc_text_size(name).x) + pad * 2
-        h = size.y + pad * 2
+        layout = self.chat_text.layout(message, wrap)
+        w = max(layout.width, imgui.calc_text_size(name).x) + pad * 2
+        h = layout.height + pad * 2
         x = pos.x + (width - w if mine else 0)
         y = pos.y + line + 5 * s
-        if imgui.is_rect_visible(V2(width, h + line + pad)):
+        imgui.invisible_button("##message" + str(id(message)), V2(max(1, width), h + line + 12*s))
+        if imgui.is_item_visible() or imgui.is_item_active():
             if mine:
                 draw.add_text(V2(pos.x + width - imgui.calc_text_size(name).x, pos.y),
                               col32(.69, .81, 1), name)
@@ -379,12 +387,7 @@ class Conversation:
                 draw.add_text(V2(x + 15*s, pos.y), col32(*accent), name)
             bg = (.19, .34, .55) if mine else (.18, .205, .245)
             draw.add_rect_filled(V2(x, y), V2(x+w, y+h), col32(*bg), 10*s)
-            draw.add_text(imgui.get_font(), imgui.get_font_size(), V2(x+pad, y+pad),
-                          col32(.96, .97, 1), text, wrap)
-        imgui.dummy(V2(width, h + line + 12*s))
-        if imgui.is_item_clicked(imgui.MouseButton_.right):
-            imgui.set_clipboard_text(text)
-            self.status = "Message copied."
+            self.chat_text.draw(layout, message, getattr(self.app, "ctx", None), x+pad, y+pad)
 
     def draw_chat(self):
         s = self.app.ui_scale
@@ -394,10 +397,11 @@ class Conversation:
         imgui.begin_child("conversation", V2(0, height), imgui.ChildFlags_.always_use_window_padding)
         imgui.pop_style_color()
         imgui.pop_style_var()
+        self.chat_text.begin(self.messages or [self.welcome])
         if not self.document:
             imgui.text_wrapped("Open a project to start chatting.")
         elif not self.messages:
-            self.bubble(self.label, "What are you working on? I can inspect your view, suggest materials or edit your layers.")
+            self.bubble(self.welcome)
         for tools, group in groupby(self.messages, lambda m: m["role"] == "Action"
                                     and m["text"].startswith("Completed: strata_")):
             if tools:
@@ -408,7 +412,7 @@ class Conversation:
                     imgui.set_tooltip("\n".join(actions))
             else:
                 for message in group:
-                    self.bubble(message["role"], message["text"])
+                    self.bubble(message)
         if self.questions:
             self.draw_questions()
         elif self.run:
@@ -468,11 +472,14 @@ class AssistantUI:
         if self.legacy not in self.paths:
             self.legacy = "Codex"
         self.tabs = []
+        self.renaming = None
         self.select = None
         for entry in settings.get("tabs", []):
             provider, number = entry.get("provider"), entry.get("number")
             if provider in self.paths and isinstance(number, int) and number > 0:
-                self.add(provider, number, entry.get("model", ""))
+                tab = self.add(provider, number, entry.get("model", ""))
+                if tab:
+                    tab.title = str(entry.get("title", ""))[:40].replace("##", "")
         if not self.tabs:
             self.add(self.legacy, 1, settings.get("model", ""))
         self.active = next((t for t in self.tabs if t.key == settings.get("active")), self.tabs[0])
@@ -496,7 +503,8 @@ class AssistantUI:
         self.app.settings["ai"] = {
             "provider": self.legacy, "codex": self.paths["Codex"], "claude": self.paths["Claude Code"],
             "active": self.active.key,
-            "tabs": [{"provider": t.provider, "number": t.number, "model": t.model} for t in self.tabs]}
+            "tabs": [{"provider": t.provider, "number": t.number, "model": t.model,
+                      "title": t.title} for t in self.tabs]}
 
     def close(self):
         self.settings()
@@ -516,7 +524,7 @@ class AssistantUI:
         imgui.push_style_var(imgui.StyleVar_.frame_rounding, 6*s)
         imgui.push_style_var(imgui.StyleVar_.child_rounding, 9*s)
         flags = imgui.TabBarFlags_.fitting_policy_scroll | imgui.TabBarFlags_.draw_selected_overline
-        closed = None
+        closed = rename = None
         if imgui.begin_tab_bar("agents", flags):
             if imgui.tab_item_button("+ Agent", imgui.TabItemFlags_.trailing):
                 imgui.open_popup("add_agent")
@@ -528,8 +536,12 @@ class AssistantUI:
             for tab in self.tabs:
                 mark = " !" if tab.questions else " ..." if tab.busy else " *" if tab.unread else ""
                 select = imgui.TabItemFlags_.set_selected if self.select is tab else 0
-                visible, opened = imgui.begin_tab_item(tab.label + mark + "###" + tab.key,
+                visible, opened = imgui.begin_tab_item((tab.title or tab.label) + mark + "###" + tab.key,
                                                       True if len(self.tabs) > 1 else None, select)
+                if imgui.is_item_hovered():
+                    imgui.set_tooltip(tab.label + "  /  Double-click or right-click to rename")
+                    if imgui.is_mouse_double_clicked(0) or imgui.is_mouse_clicked(1):
+                        rename = tab
                 if opened is False:
                     closed = tab
                 if visible:
@@ -540,6 +552,11 @@ class AssistantUI:
                     self.draw_tab(tab)
                     imgui.end_tab_item()
             imgui.end_tab_bar()
+        if rename:
+            self.renaming, self.name_input = rename, rename.title or rename.label
+            imgui.open_popup("Rename agent tab")
+        if self.renaming:
+            self.rename_popup()
         if closed:
             closed.close()
             self.tabs.remove(closed)
@@ -547,6 +564,28 @@ class AssistantUI:
                 self.active = self.select = self.tabs[0]
         imgui.pop_style_var(2)
         self.settings()
+
+    def rename_popup(self):
+        tab = self.renaming
+        if imgui.begin_popup("Rename agent tab"):
+            imgui.text_unformatted("Rename " + tab.label)
+            if imgui.is_window_appearing():
+                imgui.set_keyboard_focus_here()
+            flags = imgui.InputTextFlags_.enter_returns_true | imgui.InputTextFlags_.auto_select_all
+            enter, self.name_input = imgui.input_text("##name", self.name_input, flags)
+            if imgui.button("Rename") or enter:
+                tab.title = self.name_input.strip()[:40].replace("##", "")
+                imgui.close_current_popup()
+            imgui.same_line()
+            if imgui.button("Reset"):
+                tab.title = ""
+                imgui.close_current_popup()
+            imgui.same_line()
+            if imgui.button("Cancel") or imgui.is_key_pressed(imgui.Key.escape, False):
+                imgui.close_current_popup()
+            imgui.end_popup()
+        if not imgui.is_popup_open("Rename agent tab"):
+            self.renaming = None
 
     def draw_tab(self, tab):
         owner = next((t for t in self.tabs if t.provider == tab.provider and
