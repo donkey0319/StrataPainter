@@ -10,7 +10,9 @@
 
 ## Running checks
 
-Start with the one-command gate: `python tools/verify.py` runs the static checks (syntax, import boundaries, doc links, format-version and code-map consistency) and then the local cpu lane when `tests/` is present. `--static` skips the local suite (CI runs this plus ruff, configured in `pyproject.toml`); `--lanes gpu ui` adds those lanes. Nothing is done while verify is red, apart from the known baseline failure below inside the local suite.
+Start with the one-command gate: `python tools/verify.py` runs the static checks (syntax, import boundaries, doc links, format-version, code-map and dependency consistency) and then the local cpu lane when `tests/` is present. `--static` skips the local suite (CI runs this plus ruff and mypy, configured in `pyproject.toml`, with tool versions pinned in `requirements-dev.txt`); `--lanes gpu ui` adds those lanes. Nothing is done while verify is red, apart from the known baseline failure below inside the local suite.
+
+Runtime dependencies in `requirements.txt` carry upper bounds; dev tools are pinned exactly. Before a release, freeze the qualified environment (`pip freeze` from the verified `.venv`) and record it with the release evidence, and bump bounds or pins only in their own change after local qualification. The mypy gate is incremental: `pyproject.toml` lists the modules it checks, and that list only grows as modules are annotated.
 
 The local suite may be partly or wholly absent. Check with `ls tests` first; if a script is missing, build a small fixture and note the missing coverage.
 

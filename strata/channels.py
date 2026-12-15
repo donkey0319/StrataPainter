@@ -57,7 +57,7 @@ CH_COMPONENTS = {channel.key: channel.paint_components for channel in CHANNEL_DE
 _ENABLED = {"layer": frozenset(("C", "R", "M", "H")), "brush": frozenset(("C", "R", "M"))}
 
 
-def channel_default(key: str, role: str):
+def channel_default(key: str, role: str) -> float | list[float]:
     """Return a channel's role default, copying vector values for each caller."""
     if role not in ("layer", "brush", "composite"):
         raise ValueError(f"Unknown channel default role: {role}")
@@ -72,10 +72,10 @@ def enabled_defaults(role: str) -> list[bool]:
     return [channel.key in _ENABLED[role] for channel in CHANNEL_DESCRIPTORS]
 
 
-def _accumulator_layout():
+def _accumulator_layout() -> tuple[tuple[str, ...], tuple[tuple[float, ...], ...]]:
     slots = max(channel.accumulator_index for channel in CHANNEL_DESCRIPTORS) + 1
     clear = [[1.] * 4 for _ in range(slots)]
-    dtypes = [None] * slots
+    dtypes: list[str | None] = [None] * slots
     for channel in CHANNEL_DESCRIPTORS:
         index = channel.accumulator_index
         if dtypes[index] is not None and dtypes[index] != channel.composite_dtype:
@@ -85,7 +85,7 @@ def _accumulator_layout():
         values = values if isinstance(values, tuple) else (values,)
         for component, value in zip(channel.accumulator_components, values):
             clear[index][component] = value
-    return tuple(dtypes), tuple(tuple(slot) for slot in clear)
+    return tuple(dtype or "" for dtype in dtypes), tuple(tuple(slot) for slot in clear)
 
 
 ACC_DTYPES, ACC_CLEAR = _accumulator_layout()

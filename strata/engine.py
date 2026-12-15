@@ -134,22 +134,22 @@ class Engine:
         self._edit_before_serial = 0
 
     @property
-    def user_channels(self):
+    def user_channels(self) -> dict:
         return self.resources.user_channels
 
     @user_channels.setter
-    def user_channels(self, value):
+    def user_channels(self, value: dict) -> None:
         self.resources.user_channels = value
 
     @property
-    def shader_workflow(self):
+    def shader_workflow(self) -> dict:
         return self.resources.shader_workflow
 
     @shader_workflow.setter
-    def shader_workflow(self, value):
+    def shader_workflow(self, value: dict) -> None:
         self.resources.shader_workflow = value
 
-    def add_user_channel(self, name, default=0., label=None):
+    def add_user_channel(self, name: str, default: float = 0., label: str | None = None) -> str:
         from .userchannels import validate
         key = name if name.startswith("user:") else "user:" + name
         if key in self.user_channels:
@@ -239,11 +239,11 @@ class Engine:
         return self.sets[self.active] if 0 <= self.active < len(self.sets) else None
 
     @property
-    def layers(self) -> list:
+    def layers(self) -> list[Layer]:
         return self.ts.layers if self.ts else []
 
     @layers.setter
-    def layers(self, value):
+    def layers(self, value: list[Layer]) -> None:
         if self.ts:
             self.ts.layers = value
 
@@ -252,7 +252,7 @@ class Engine:
         return self.ts.selected if self.ts else -1
 
     @selected.setter
-    def selected(self, value):
+    def selected(self, value: int) -> None:
         if self.ts:
             self.ts.selected = int(value)
             self.ts.focus = None
@@ -274,11 +274,11 @@ class Engine:
         return any(t.dirty or t.paint_dirty for t in self.sets)
 
     @dirty.setter
-    def dirty(self, value):
+    def dirty(self, value: bool) -> None:
         for t in self.sets:
             t.dirty = bool(value)
 
-    def set_active(self, idx: int):
+    def set_active(self, idx: int) -> None:
         self.commit_edit()
         if 0 <= idx < len(self.sets):
             if idx != self.active:
@@ -288,7 +288,7 @@ class Engine:
 
     # ------------------------------------------------------------------ editable document properties
     @property
-    def edit_active(self):
+    def edit_active(self) -> bool:
         return self._edit_transaction is not None
 
     @staticmethod

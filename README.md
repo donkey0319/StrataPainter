@@ -6,7 +6,7 @@ generators, paint directly on the model in 3D, and export PBR maps for Unreal or
 
 ## Install and launch Strata Painter
 
-Strata currently runs from source. You need **Python 3.10 or newer**, a GPU and driver
+Strata currently runs from source. You need **Python 3.12 or 3.13**, a GPU and driver
 that support **OpenGL 3.3**, and an internet connection for the initial dependency install.
 Launchers are provided for Windows, macOS and Linux. Windows is the locally verified
 platform; the macOS/Linux launchers do not yet have native GPU/UI runtime verification.
@@ -17,7 +17,7 @@ and `requirements.txt`. Run the launcher for your operating system below.
 
 ### Windows: launch with a double-click
 
-1. Install native Windows Python 3.10+ and enable **Add python.exe to PATH** in the
+1. Install native Windows Python 3.12 or 3.13 and enable **Add python.exe to PATH** in the
    installer. Use Windows Python rather than WSL for the desktop app.
 2. Open the extracted or cloned folder containing `Strata.bat`, `run.py`, and
    `requirements.txt`.
@@ -39,7 +39,7 @@ To launch from PowerShell, open a terminal in the repository folder and run:
 
 ### macOS
 
-Install Python 3.10+ with `python3` available in Terminal. Open Terminal, change to
+Install Python 3.12 or 3.13 with `python3` available in Terminal. Open Terminal, change to
 the extracted or cloned repository folder (replace the example path), and run:
 
 ```sh
@@ -61,7 +61,7 @@ Terminal command above to see its output.
 
 ### Linux
 
-Install Python 3.10+ with pip and venv support, and use a graphical desktop session
+Install Python 3.12 or 3.13 with pip and venv support, and use a graphical desktop session
 with OpenGL 3.3 drivers. On Debian/Ubuntu, the Python setup packages are:
 
 ```sh
@@ -116,7 +116,7 @@ python3 -m venv .venv
 
 ### Launch troubleshooting and optional features
 
-- **Python cannot be found:** install Python 3.10+ with PATH enabled, then reopen
+- **Python cannot be found:** install Python 3.12 or 3.13 with PATH enabled, then reopen
   your terminal and rerun your platform's launcher.
 - **Permission denied on macOS/Linux:** use `bash Strata.command` or `bash Strata.sh`,
   or set executable permissions with `chmod +x` as described above.

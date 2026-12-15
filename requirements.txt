@@ -1,8 +1,11 @@
-moderngl>=5.8
-glfw>=2.6
-imgui-bundle>=1.92
-PyOpenGL>=3.1.7
-numpy>=1.24
-Pillow>=10.0
-assimp-py>=1.0   # optional: FBX / glTF import
-h5py>=3.8         # Substance Painter .spp / .spsm / .spmsk import
+# Runtime dependencies. Every entry carries an upper bound so a surprise
+# major release cannot break a fresh install; bump bounds deliberately after
+# qualifying the new version locally (see docs/TESTING.md).
+moderngl>=5.8,<6
+glfw>=2.6,<3
+imgui-bundle>=1.92,<2
+PyOpenGL>=3.1.7,<5
+numpy>=1.24,<3
+Pillow>=10.0,<14
+assimp-py>=1.0,<2   # optional: FBX / glTF import
+h5py>=3.8,<4         # Substance Painter .spp / .spsm / .spmsk import

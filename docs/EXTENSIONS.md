@@ -35,6 +35,7 @@ ownership; the API does not make GPU objects thread-safe.
 | `channel.fill` | `key`, `value`, `enabled=True`, `pid=None`; native scalar layer edit |
 | `shader.configure` | `settings` object; uses T18 native validation |
 | `brush.uv_path` | `points` (1–100000 UV samples), `brush=None` (native Brush fields), `viewport=[512,512]`, `seed=17`; records a native undoable/replayable stroke |
+| `brush.view_path` | `points` (1–100000 `[x,y]` in 0..1, origin top-left), `brush=None`, `viewport=None` (picking size; current view otherwise), `seed=17`; projects each point onto the visible active set and records one native 3D stroke; off-model points break the path |
 | `textures.export` | `folder`, `template="$workflow"` (active shader template, built-in template, JSON path or dictionary), `size=None`; ordinary native export manifest/writer |
 | `delivery.blender` / `delivery.glb` | `path`, `size=None`; same delivery operations as the desktop panel |
 

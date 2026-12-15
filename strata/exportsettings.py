@@ -2,10 +2,11 @@
 import copy
 import json
 import re
+from typing import Any
 from . import exporter
 
 
-def validate(value):
+def validate(value: object) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("Invalid project export settings")
     if not value:

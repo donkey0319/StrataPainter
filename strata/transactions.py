@@ -11,10 +11,10 @@ _PLAIN_FIELDS = {"Engine": ("normal_strength", "user_channels", "shader_workflow
 @dataclass(eq=False)
 class ObjectState:
     target: object
-    values: dict
+    values: dict[str, object]
 
 
-def editable_fields(target):
+def editable_fields(target: object) -> tuple[str, ...]:
     if is_dataclass(target):
         excluded = _EXCLUDED | ({"kind"} if type(target).__name__ in ("Layer", "Effect") else set())
         return tuple(f.name for f in fields(target) if f.name not in excluded and not f.name.startswith("_"))
@@ -36,7 +36,7 @@ def _capture(value):
     return copy.deepcopy(value)
 
 
-def capture_properties(target):
+def capture_properties(target: object) -> dict[str, object]:
     return {name: _capture(getattr(target, name)) for name in editable_fields(target)}
 
 
@@ -53,12 +53,12 @@ def _restore(value):
     return copy.deepcopy(value)
 
 
-def restore_properties(target, state):
+def restore_properties(target: object, state: dict[str, object]) -> None:
     for key, value in state.items():
         setattr(target, key, _restore(value))
 
 
-def properties_equal(first, second):
+def properties_equal(first: object, second: object) -> bool:
     if isinstance(first, ObjectState) or isinstance(second, ObjectState):
         return (isinstance(first, ObjectState) and isinstance(second, ObjectState) and
                 type(first.target) is type(second.target) and properties_equal(first.values, second.values))

@@ -16,7 +16,11 @@ Use persistent IDs, not guessed layer names or stale selection. User edits can
 occur between calls: inspect again when targets change. Color is RGB [0,1]; rough
 and metal are [0,1]. Prefer editable fill layers, native materials and masks.
 Only claim an action succeeded after its tool result. Capture the viewport to
-check visual edits. Tool images may be sent to the user's selected AI provider.
+check visual edits. To paint something where the user sees it (a face, a mark on
+the side facing the camera), use strata_brush_view_path with [x,y] points read
+from the latest strata_viewport image (0..1, origin top-left) on a paint layer;
+UV paths do not tell you which UV area is visible. Tool images may be sent to the
+user's selected AI provider.
 Saving/exporting requires the user to enable file output in the panel. Do not
 overwrite source assets. Undo is native per operation, NOT atomic per request;
 Stop prevents queued operations but does not undo completed edits. Ask the user
@@ -55,6 +59,15 @@ BRUSH = schema({**{key: VALUES["properties"][key] for key in
                 "spacing": {"type": "number", "minimum": .01, "maximum": 2},
                 "mode": {"type": "integer", "enum": [0, 1]},
                 "target": {"type": "integer", "enum": [0, 1]}, "mask_value": UNIT})
+CAPTURE_WIDTH = 768
+
+
+def capture_size(view_size):
+    """Pixel size of strata_viewport images; strata_brush_view_path picks at the same size."""
+    w, h = view_size
+    return CAPTURE_WIDTH, max(128, min(768, round(CAPTURE_WIDTH * h / max(w, 1))))
+
+
 SUPPORTED_EFFECTS = ["fill", "generator", "levels", "invert", "blur", "threshold", "hsl", "brightness_contrast"]
 
 
@@ -110,6 +123,12 @@ def specifications():
         ("brush_uv_path", "Paint an undoable deterministic path of UV [u,v] samples; read UV_PAINTING first.",
          schema({"points": {"type": "array", "minItems": 1, "maxItems": 100000,
                             "items": {"type": "array", "items": NUMBER, "minItems": 2, "maxItems": 2}},
+                 "brush": BRUSH, "seed": {"type": "integer"}}, ["points"])),
+        ("brush_view_path", "Paint an undoable stroke through the current camera. Points are [x,y] in "
+         "0..1 of the latest strata_viewport image (origin top-left); each is projected onto the visible "
+         "surface, so paint lands exactly where it appears. Off-model points break the line.",
+         schema({"points": {"type": "array", "minItems": 1, "maxItems": 100000,
+                            "items": {"type": "array", "items": UNIT, "minItems": 2, "maxItems": 2}},
                  "brush": BRUSH, "seed": {"type": "integer"}}, ["points"])),
         ("undo", "Undo one native operation, not a whole AI request.", schema()),
         ("redo", "Redo one native operation.", schema()),
@@ -219,9 +238,12 @@ class StrataTools:
         command = name.removeprefix("strata_").replace("_", ".", 1)
         if name == "strata_brush_uv_path":
             command = "brush.uv_path"
+        if name == "strata_brush_view_path":
+            command = "brush.view_path"
+            a["viewport"] = list(capture_size(e.view_size))
         if name == "strata_project_save":
             a["portable"] = True
-        if name == "strata_brush_uv_path":
+        if name in ("strata_brush_uv_path", "strata_brush_view_path"):
             previous = e.brush.to_dict()
             try:
                 return self.registry.execute(e, command, a)

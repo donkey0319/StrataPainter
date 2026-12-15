@@ -4,7 +4,7 @@ Read this page, then open **only** the doc for the area you are changing. Open w
 
 ## Code map
 
-Python 3.12+/3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python run.py` launches the app; `python -m strata` is the CLI.
+Python 3.12 or 3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python run.py` launches the app; `python -m strata` is the CLI.
 
 | Area | Modules (`strata/`) | Doc |
 | --- | --- | --- |
@@ -67,6 +67,8 @@ Python 3.12+/3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python run
 
 ## Other docs
 
+- [FEATURE_MAP.md](FEATURE_MAP.md): feature → entry modules, doc, focused check, evidence. Start here.
+- [GOLDEN_FEATURE.md](GOLDEN_FEATURE.md): the reference shape (texture export) and checklist for a new editable feature.
 - [STATUS.md](STATUS.md): what is done, open gaps, backlog.
 - [TESTING.md](TESTING.md): environment, check scripts, known failures, release gates.
 - [YOUTUBE_PIPELINE.md](YOUTUBE_PIPELINE.md) and [YOUTUBE_FEATURE_TRACKER.md](YOUTUBE_FEATURE_TRACKER.md): video-driven work.

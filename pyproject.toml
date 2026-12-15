@@ -8,3 +8,19 @@ exclude = ["tests", ".venv", ".artifacts"]
 
 [tool.ruff.lint]
 select = ["E9", "F63", "F7", "F82"]
+
+# Incremental type gate: only modules listed here are checked, and the list
+# only grows. Add a module once it is annotated and passes; never remove one
+# to make a failure go away. follow_imports=skip keeps the gate about the
+# listed module's own annotations, not the whole untyped codebase.
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+follow_imports = "skip"
+files = [
+    "strata/channels.py",
+    "strata/exportsettings.py",
+    "strata/mathutil.py",
+    "strata/transactions.py",
+    "tools/verify.py",
+]

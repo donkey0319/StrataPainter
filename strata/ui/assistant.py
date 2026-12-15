@@ -19,7 +19,7 @@ from .. import ai_connect
 from ..ai_auth import Account, login_required
 from ..ai_bridge import Bridge
 from ..ai_providers import AgentRun
-from ..ai_tools import StrataTools
+from ..ai_tools import StrataTools, capture_size
 from .theme import ICON, V2, V4, col32
 
 
@@ -240,8 +240,7 @@ class Conversation:
         from PIL import Image
         e, ctx = self.app.engine, self.app.ctx
         old_size, old_fbo, old_viewport = e.view_size, ctx.fbo, ctx.viewport
-        width = 768
-        height = max(128, min(768, round(width * old_size[1] / max(old_size[0], 1))))
+        width, height = capture_size(old_size)
         target = ctx.simple_framebuffer((width, height), components=3)
         try:
             target.use()

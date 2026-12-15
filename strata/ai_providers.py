@@ -47,6 +47,30 @@ def find_agent(executable):
     return found
 
 
+def elicitation_reply(params):
+    """Codex asks the client to approve each call of a non-read-only MCP tool.
+
+    Choosing an agent in the Strata panel already grants it the Strata tools, and
+    the bridge enforces Strata's own limits (file output, edit gating), so approve
+    form requests from the strata server only. Other servers and URL flows are declined.
+    """
+    if params.get("serverName") != "strata" or params.get("mode") not in ("form", "openai/form", "openaiForm"):
+        return {"action": "decline"}
+    schema = params.get("requestedSchema")
+    content = {}
+    for key, field in (schema.get("properties", {}) if isinstance(schema, dict) else {}).items():
+        if not isinstance(field, dict):
+            continue
+        if field.get("default") is not None:
+            content[key] = field["default"]
+        elif field.get("type") == "boolean":
+            content[key] = True
+        elif field.get("enum"):
+            options = [str(o) for o in field["enum"]]
+            content[key] = next((o for o in options if o.lower() in ("approve", "accept", "allow", "yes")), options[0])
+    return {"action": "accept", "content": content}
+
+
 class AgentRun:
     """One streamed turn; UI consumes events, never waits for the agent process."""
     def __init__(self, provider, executable, model, prompt, bridge, session=None, workspace=None):
@@ -187,6 +211,9 @@ class AgentRun:
             if ident is not None and method:
                 if method in ("item/tool/requestUserInput", "tool/requestUserInput"):
                     self.emit("question", request_id=ident, questions=p.get("questions", []))
+                    continue
+                if method == "mcpServer/elicitation/request":
+                    self.send({"id": ident, "result": elicitation_reply(p)})
                     continue
                 self.emit("notice", "Agent requested unsupported interaction: " + method)
                 # This UI only exposes Strata tools, not interactive shell/file approvals.

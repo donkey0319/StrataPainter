@@ -1,0 +1,4 @@
+# Pinned developer tools for CI and agents. Bump deliberately, in its own
+# change, after the new version passes locally; do not float these.
+ruff==0.17.7
+mypy==2.4.1

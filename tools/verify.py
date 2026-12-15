@@ -9,6 +9,9 @@ Static checks (always run, stdlib only, nothing in the repo is imported):
   4. format version- projectio.VERSION matches what README and docs/README claim
   5. ai docs       - every doc named in strata/ai_tools.py DOCS exists
   6. code map      - modules named in docs/README.md exist under strata/
+  7. dependencies  - every runtime requirement is upper-bounded or pinned,
+                     dev tools are pinned, and the Python version stated in
+                     README/docs matches the CI matrix
 
 Local suite: if tests/qualify.py exists (it is git-ignored and stays local),
 it is run with the requested lanes in --development mode. The documented
@@ -147,6 +150,32 @@ def check_code_map() -> None:
     report("code map", problems)
 
 
+def check_dependencies() -> None:
+    problems = []
+    for name in ("requirements.txt", "requirements-managed.txt"):
+        for line in (ROOT / name).read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip()
+            if line and "==" not in line and "<" not in line:
+                problems.append(f"{name}: {line} has no upper bound or pin")
+    dev = ROOT / "requirements-dev.txt"
+    if dev.exists():
+        for line in dev.read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip()
+            if line and "==" not in line:
+                problems.append(f"requirements-dev.txt: {line} is not pinned")
+    ci = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
+    matrix = re.search(r"python:\s*\[([^\]]+)\]", ci)
+    versions = re.findall(r"3\.\d+", matrix.group(1)) if matrix else []
+    for doc in ("README.md", "docs/README.md"):
+        text = (ROOT / doc).read_text(encoding="utf-8", errors="replace")
+        for claim in re.finditer(r"Python (3\.\d+)(?: or (3\.\d+))?", text):
+            stated = [v for v in claim.groups() if v]
+            if stated != versions:
+                problems.append(
+                    f"{doc} states Python {' or '.join(stated)}, CI matrix is {versions}")
+    report("dependencies", problems)
+
+
 def run_local_suite(lanes: list[str]) -> int:
     qualify = ROOT / "tests/qualify.py"
     if not qualify.exists():
@@ -176,6 +205,7 @@ def main() -> int:
     check_format_version()
     check_ai_docs()
     check_code_map()
+    check_dependencies()
 
     local_rc = 0 if args.static else run_local_suite(args.lanes)
 

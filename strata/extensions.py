@@ -87,6 +87,45 @@ def builtins():
             engine.end_stroke()
         except Exception:engine.cancel_stroke();raise
         return {"samples":len(points)}
+    def view_path(engine,points,brush=None,viewport=None,seed=17):
+        """Paint through the live camera: points are [x,y] in [0,1] of a viewport render (origin top-left).
+        Each sample is projected onto the visible surface, like an artist's 3D stroke."""
+        from .layers import Brush
+        if not isinstance(points,list) or not 1<=len(points)<=100000:raise ValueError("View path requires 1..100000 samples")
+        if engine.mesh is None or engine.ts is None:raise ValueError("Open a project first")
+        old=tuple(engine.view_size)
+        size=old if viewport is None else (int(viewport[0]),int(viewport[1]))
+        if not (16<=size[0]<=8192 and 16<=size[1]<=8192):raise ValueError("Viewport size must be 16..8192 pixels")
+        if brush:
+            if not isinstance(brush,dict) or set(brush)-Brush.__dataclass_fields__.keys():raise ValueError("Unknown brush field")
+            engine.end_stroke();engine.brush.load_dict(brush)
+        hits=started=0
+        ctx=getattr(engine,"ctx",None);screen=(ctx.fbo,ctx.viewport) if ctx is not None else None
+        if size!=old:engine.update_view(*size)
+        try:
+            try:
+                for point in points:
+                    if len(point)!=2 or not all(0<=float(c)<=1 for c in point):raise ValueError("View points must be [x,y] in [0,1]")
+                    info=engine.pick_info((float(point[0])*(size[0]-1)),(1-float(point[1]))*(size[1]-1))
+                    if info is None or info["set"]!=engine.active:
+                        if started:engine.break_stroke_path()  # Do not bridge across background/other sets.
+                        continue
+                    hits+=1
+                    if not started:
+                        if not engine.begin_stroke(info["pos"],info=info,seed=seed):
+                            raise ValueError("Stroke cannot start: select a visible paint layer (or mask target) and enable a channel")
+                        started=1
+                    else:engine.stroke_to(info["pos"],info=info)
+                if started:engine.end_stroke()
+            except Exception:
+                engine.cancel_stroke();raise
+        finally:
+            if size!=old:engine.update_view(*old)
+            if screen is not None:  # pick rendering binds its own target; give the caller's back
+                try:screen[0].use();ctx.viewport=screen[1]
+                except AttributeError:pass  # standalone context without a bound framebuffer
+        if not hits:raise ValueError("No point hit the active texture set; capture the viewport and pick points on the model")
+        return {"samples":len(points),"hits":hits,"missed":len(points)-hits}
     def textures(engine,folder,template="$workflow",size=None):
         from . import exporter
         return exporter.export_textures(engine,folder,exporter.workflow_template(engine) if template=="$workflow" else template,size=size)
@@ -96,7 +135,7 @@ def builtins():
     def glb(engine,path,size=None):
         from .delivery import export_glb
         return export_glb(engine,path,size)
-    for name,handler,description in (("project.new",new,"Create/import a mesh using native project operations"),("project.load",load,"Open a native project transactionally"),("project.save",save,"Atomic native/portable save"),("material.select",select,"Select a material set by index"),("material.resize",resize,"Native replay/evaluation resize"),("layer.add",layer_add,"Add an undoable native layer; return its persistent ID"),("layer.configure",layer_edit,"Edit native properties, current layer or persistent ID"),("layer.select",layer_select,"Select a persistent layer and its material set"),("channel.declare",declare,"Declare a project-local scalar channel"),("channel.fill",fill,"Edit a scalar channel on a native layer"),("shader.configure",shader,"Change the native shader workflow"),("brush.uv_path",uv_path,"Paint a deterministic native UV path"),("textures.export",textures,"Use the native texture export manifest/writer"),("delivery.blender",blender,"Build the portable mesh/material Blender ZIP"),("delivery.glb",glb,"Build genuine mesh/material glTF 2.0 GLB")):
+    for name,handler,description in (("project.new",new,"Create/import a mesh using native project operations"),("project.load",load,"Open a native project transactionally"),("project.save",save,"Atomic native/portable save"),("material.select",select,"Select a material set by index"),("material.resize",resize,"Native replay/evaluation resize"),("layer.add",layer_add,"Add an undoable native layer; return its persistent ID"),("layer.configure",layer_edit,"Edit native properties, current layer or persistent ID"),("layer.select",layer_select,"Select a persistent layer and its material set"),("channel.declare",declare,"Declare a project-local scalar channel"),("channel.fill",fill,"Edit a scalar channel on a native layer"),("shader.configure",shader,"Change the native shader workflow"),("brush.uv_path",uv_path,"Paint a deterministic native UV path"),("brush.view_path",view_path,"Paint a path projected through the live camera"),("textures.export",textures,"Use the native texture export manifest/writer"),("delivery.blender",blender,"Build the portable mesh/material Blender ZIP"),("delivery.glb",glb,"Build genuine mesh/material glTF 2.0 GLB")):
         add(name,handler,description)
     return registry
 
