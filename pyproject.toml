@@ -18,9 +18,9 @@ python_version = "3.12"
 ignore_missing_imports = true
 follow_imports = "skip"
 files = [
-    "strata/channels.py",
-    "strata/exportsettings.py",
-    "strata/mathutil.py",
-    "strata/transactions.py",
+    "strata/stack/channels.py",
+    "strata/output/exportsettings.py",
+    "strata/core/mathutil.py",
+    "strata/project/transactions.py",
     "tools/verify.py",
 ]

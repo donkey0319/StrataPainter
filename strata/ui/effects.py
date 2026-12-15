@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from imgui_bundle import imgui
 
-from ..layers import (MASK_EFFECTS, CONTENT_EFFECTS, BLEND_MODES, GENERATORS,
+from ..stack.layers import (MASK_EFFECTS, CONTENT_EFFECTS, BLEND_MODES, GENERATORS,
                       MESH_MAPS, PROJECTIONS, Projection, bind_anchor_references)
-from ..channels import CHANNEL_DESCRIPTORS
+from ..stack.channels import CHANNEL_DESCRIPTORS
 
 
 class EffectsUI:
@@ -93,7 +93,7 @@ class EffectsUI:
         imgui.push_id(title + layer.pid)
         stack = layer.mask_effects if mask else layer.effects
         if mask and app._row("Smart mask"):
-            from ..presets import SMART_MASKS
+            from ..material.presets import SMART_MASKS
             if imgui.begin_combo("##recipe", "Append smart mask"):
                 _, self.query = imgui.input_text("Search", getattr(self, "query", ""))
                 for name in SMART_MASKS:
@@ -220,7 +220,7 @@ class EffectsUI:
                 self.anchor_source(effect, normal=True)
                 self.param(effect, "micro_strength", "Micro normal strength", lo=0, hi=16, default=1.0)
         elif kind in ("outline", "bevel", "distort", "tiles", "scratches", "fill"):
-            from ..layers import EFFECT_DEFAULTS
+            from ..stack.layers import EFFECT_DEFAULTS
             if kind in ("outline", "bevel"):
                 self.param(effect, "placement" if kind == "outline" else "direction",
                            "Placement" if kind == "outline" else "Direction",
@@ -321,7 +321,7 @@ class EffectsUI:
 
     def graph_editor(self, effect, mask):
         import copy
-        from .. import graphs
+        from ..stack import graphs
         imgui.text_wrapped("Native graph v1: editable nodes; filters sample this texture set in UV space.")
         presets = ["grunge", "gradient", "transform", "warp", "sharpen"]
         active="grunge" if effect.params["graph"]["nodes"][0]["op"]=="grunge" else effect.params["graph"]["nodes"][-1]["op"]

@@ -31,5 +31,5 @@ Projects that save export settings use **optional schema v14**. Projects without
 
 New modules:
 
-- `strata/exportsettings.py`: validation of inert export metadata.
+- `strata/output/exportsettings.py`: validation of inert export metadata.
 - `strata/ui/export.py`: graphical editing over the existing manifest API.

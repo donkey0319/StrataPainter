@@ -40,7 +40,7 @@ the first containing triangle in active-set order supplies scale provenance.
 
 ## Engine/input API
 
-`strata/viewinput.py` has CPU-only `ViewInput` (logical window coordinates to local
+`strata/paint/viewinput.py` has CPU-only `ViewInput` (logical window coordinates to local
 framebuffer pixels) and `UVMapping` (framebuffer pixels to UV, shared by rendering,
 input, cursor and evaluation). All use bottom-left local pixel coordinates.
 

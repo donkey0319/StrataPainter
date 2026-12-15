@@ -40,4 +40,4 @@ canonical sharing/per-set evaluation; frozen fixture assertions were unchanged.
 
 ## Budgets
 
-Defaults: 5120 MiB textures, 1536 MiB history, 24 history steps. Measured on an RTX 4050 (6 GiB): 4K four-channel painting peaks ~4.1 GiB (T00 baseline was ~6.4 GiB). Smaller GPUs need lower settings; over-budget work must fail with an actionable message. Stroke initialization runs a non-reserving compound budget check (`strata/memory.py`, `strata/painter.py`) before allocating targets, snapshots or lazy channels, so a rejected stroke leaves no empty channels. Admission cannot predict untracked driver memory.
+Defaults: 5120 MiB textures, 1536 MiB history, 24 history steps. Measured on an RTX 4050 (6 GiB): 4K four-channel painting peaks ~4.1 GiB (T00 baseline was ~6.4 GiB). Smaller GPUs need lower settings; over-budget work must fail with an actionable message. Stroke initialization runs a non-reserving compound budget check (`strata/project/memory.py`, `strata/paint/painter/`) before allocating targets, snapshots or lazy channels, so a rejected stroke leaves no empty channels. Admission cannot predict untracked driver memory.

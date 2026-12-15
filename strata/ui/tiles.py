@@ -2,10 +2,10 @@
 from contextlib import ExitStack, contextmanager
 import numpy as np
 from imgui_bundle import imgui
-from ..tiles import TileAddress
-from ..tilepreview import CHANNELS
-from ..channels import CHANNEL_DESCRIPTORS
-from ..viewinput import UVMapping
+from ..udim.tiles import TileAddress
+from ..udim.tilepreview import CHANNELS
+from ..stack.channels import CHANNEL_DESCRIPTORS
+from ..paint.viewinput import UVMapping
 from .theme import V2, col32
 
 
@@ -149,7 +149,7 @@ class TilesUI:
         if imgui.is_key_pressed(imgui.Key.escape):
             self.path = None
         if hovered and imgui.is_mouse_clicked(0) and e.can_paint():
-            from ..journal import freeze_brush
+            from ..project.journal import freeze_brush
             try:
                 self.path_brush = freeze_brush(e.brush)
                 self.path_owner = owner()

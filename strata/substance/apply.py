@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 
-from ..layers import Effect, Layer, _uid
+from ..stack.layers import Effect, Layer, _uid
 from .convert import ImportedLayer, ImportResult, MaskBuild, fresh_copy
 from .replay import MAX_DABS_PER_LAYER, MAX_DABS_TOTAL, Replayer
 

@@ -5,10 +5,10 @@ reference because every layer is separate and checkable:
 
 | Layer | Export example | Rule it demonstrates |
 | --- | --- | --- |
-| Data + validation | `strata/exportsettings.py` (`validate`) | Saved data is bounded and inert: loading validates and never writes files or touches the GPU. |
-| Engine operation | `strata/exporter.py` (`build_export_manifest`, `write_export_manifest`) | Preview and execution share one manifest, so what the user sees is exactly what happens. No ImGui below the UI. |
-| UI | `strata/ui/export.py` (`ExportUI`) | Panels live in `strata/ui/`; `strata/app.py` only wires them in. Cancel commits nothing. |
-| Persistence | Project format v14 in `strata/projectio.py` | A format version is spent only when a feature needs it; saves use the lowest version that fits, readers accept v1 to current. |
+| Data + validation | `strata/output/exportsettings.py` (`validate`) | Saved data is bounded and inert: loading validates and never writes files or touches the GPU. |
+| Engine operation | `strata/output/exporter/` (`build_export_manifest`, `write_export_manifest`) | Preview and execution share one manifest, so what the user sees is exactly what happens. No ImGui below the UI. |
+| UI | `strata/ui/export.py` (`ExportUI`) | Panels live in `strata/ui/`; `strata/app/` only wires them in. Cancel commits nothing. |
+| Persistence | Project format v14 in `strata/project/projectio.py` | A format version is spent only when a feature needs it; saves use the lowest version that fits, readers accept v1 to current. |
 | Contract doc | [EXPORT.md](EXPORT.md) | One doc states behavior, limits and what is approximated. No silent approximations. |
 | Check | `tests/export_check.py` | One focused local check proves the feature; `python tools/verify.py` is the final gate. |
 
@@ -22,8 +22,8 @@ reference because every layer is separate and checkable:
    the same evaluator/manifest. No second pipeline in the UI.
 4. Every edit goes through an undoable transaction (`begin_edit`/`commit_edit`)
    with dirty-state and cache invalidation; one slider drag is one history entry.
-5. UI in `strata/ui/<panel>.py`. When touching a panel still inside
-   `strata/app.py`, extract it if the move is bounded; do not grow `app.py`.
+5. UI in `strata/ui/<panel>.py`. When touching a panel still inside a
+   `strata/app/` mixin, extract it if the move is bounded; do not grow those mixins.
 6. Actions go in the command registry (`strata/ui/commands.py`) so menus,
    shortcuts and Ctrl+K search share them.
 7. Cover serialization, undo, texture-set resize, portable save/reopen and

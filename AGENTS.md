@@ -5,7 +5,7 @@ These rules apply to every agent editing this repository.
 ## Token budget
 
 - Start with [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) to route a feature to its modules, doc and focused check; [docs/README.md](docs/README.md) holds the code map, invariants and format versions. Then open only the one doc for your area. New editable features follow [docs/GOLDEN_FEATURE.md](docs/GOLDEN_FEATURE.md). Read [docs/STATUS.md](docs/STATUS.md) only when choosing work, and [docs/TESTING.md](docs/TESTING.md) only when running checks.
-- `strata/app.py` (~5k lines), `engine.py` (~3k) and `shaders.py` (~1.6k) are large. Grep for symbols and read ranges; never read them whole.
+- `strata/` is grouped by area (see the package layout in [docs/README.md](docs/README.md)). Big classes are packages of mixins: `App` in `strata/app/`, `Engine` in `engine/`, `Compositor`, `MaterialTiles` and the Substance `Converter`; GLSL is split by stage in `render/shaders/`. Each module's docstring says what it holds. Grep for the method or `class \w+Mixin`, then open only that module. Keep modules under ~500 lines: add a mixin or module rather than growing one.
 - Do not read `.venv/`, `.artifacts/`, `__pycache__/` or Git history unless the task needs it. Keep logs concise.
 - Keep docs short and current. Record contracts and limits, not test counts, dates or per-run evidence. Change the existing doc for an area rather than adding a new file.
 

@@ -3,11 +3,11 @@
 
 Static checks (always run, stdlib only, nothing in the repo is imported):
   1. syntax        - every Python source compiles
-  2. boundaries    - ImGui is imported only by strata/app.py and strata/ui/*
+  2. boundaries    - ImGui is imported only by strata/app/ and strata/ui/
                      (docs/README.md invariant: engine/rendering never import ImGui)
   3. doc links     - relative Markdown links in README/AGENTS/docs resolve
   4. format version- projectio.VERSION matches what README and docs/README claim
-  5. ai docs       - every doc named in strata/ai_tools.py DOCS exists
+  5. ai docs       - every doc named in strata/ai/tools.py DOCS exists
   6. code map      - modules named in docs/README.md exist under strata/
   7. dependencies  - every runtime requirement is upper-bounded or pinned,
                      dev tools are pinned, and the Python version stated in
@@ -69,7 +69,7 @@ def check_boundaries(sources: list[Path]) -> None:
     problems = []
     for path in sources:
         rel = path.relative_to(ROOT)
-        if rel == Path("strata/app.py") or rel.parts[:2] == ("strata", "ui"):
+        if rel.parts[:2] in (("strata", "app"), ("strata", "ui")):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -99,10 +99,10 @@ def check_doc_links() -> None:
 
 def check_format_version() -> None:
     problems = []
-    projectio = (ROOT / "strata/projectio.py").read_text(encoding="utf-8")
+    projectio = (ROOT / "strata/project/projectio.py").read_text(encoding="utf-8")
     match = re.search(r"^VERSION\s*=\s*(\d+)", projectio, re.M)
     if not match:
-        report("format version", ["VERSION not found in strata/projectio.py"])
+        report("format version", ["VERSION not found in strata/project/projectio.py"])
         return
     version = int(match.group(1))
     for doc in (ROOT / "README.md", ROOT / "docs/README.md"):
@@ -121,7 +121,7 @@ def check_format_version() -> None:
 
 def check_ai_docs() -> None:
     problems = []
-    tree = ast.parse((ROOT / "strata/ai_tools.py").read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / "strata/ai/tools.py").read_text(encoding="utf-8"))
     names: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and any(
@@ -130,7 +130,7 @@ def check_ai_docs() -> None:
                      if isinstance(n, ast.Constant) and isinstance(n.value, str)
                      and re.fullmatch(r"[A-Z_]+", n.value)]
     if not names:
-        problems.append("DOCS names not found in strata/ai_tools.py")
+        problems.append("DOCS names not found in strata/ai/tools.py")
     for name in names:
         if not (ROOT / "docs" / f"{name}.md").exists():
             problems.append(f"docs/{name}.md named in ai_tools DOCS does not exist")

@@ -1,9 +1,9 @@
 # Channel descriptors
 
-`strata/channels.py` is the CPU-only source of existing channel semantics. Its
+`strata/stack/channels.py` is the CPU-only source of existing channel semantics. Its
 frozen `ChannelDescriptor` records are exposed in `CHANNEL_DESCRIPTORS`, with an
 immutable `BY_KEY` lookup. Historical `CHANNELS`, `CH_KEYS`, `CH_COMPONENTS` and
-`N_CH` remain available through `strata.layers` with their existing types/order.
+`N_CH` remain available through `strata.stack.layers` with their existing types/order.
 
 | Index/key | Property | Layer / brush / empty composite default | Paint components | Accumulator components | Resource kind |
 |---|---|---|---|---|---|

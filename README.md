@@ -316,9 +316,9 @@ Everything happens in UV space on the GPU:
   Generators read the baked maps, so they evaluate at the same resolution as the paint.
 - **Normals**: the final height channel is converted to a tangent-space normal map; the viewport uses mesh tangents.
 
-Code map: `strata/mesh.py` (meshes, tangents, curvature, loaders), `baker.py`, `compositor.py`, `painter.py`,
-`renderer.py`, `engine.py` (all of the above, no UI), `exporter.py`, `app.py` (window, docking layout and panels),
-`ui/` (theme, command registry + palette, 2D view), `shaders.py` (all GLSL), `substance/` (Painter file import:
+Code map: `strata/geometry/mesh.py` (meshes, tangents, curvature, loaders), `bake/baker.py`, `stack/compositor/`, `paint/painter/`,
+`render/renderer.py`, `engine/` (all of the above, no UI), `output/exporter/`, `app/` (window, docking layout and panels),
+`ui/` (theme, command registry + palette, 2D view), `render/shaders/` (all GLSL), `substance/` (Painter file import:
 HDF5/HBO/Qt readers, layer-stack converter, stroke replay, asset library).
 
 ## AI Assistant

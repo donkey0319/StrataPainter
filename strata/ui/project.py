@@ -66,7 +66,7 @@ class ProjectUI:
         if not path:
             return
         try:
-            from ..exporter import export_mesh
+            from ..output.exporter import export_mesh
             self.app._finish_property_edit()
             self.app.engine.end_stroke()
             export_mesh(self.app.engine, path, coordinates)

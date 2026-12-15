@@ -2,14 +2,14 @@
 
 The engine is UI-free: everything below works headless (see `tests/feature_check.py`, which
 exercises every call in this file). The UI only draws widgets, forwards mouse input, and calls
-`engine.update()` + `engine.render()` once per frame. The old API that `app.py` uses
+`engine.update()` + `engine.render()` once per frame. The old API that `app/` uses
 (`new_project`, `add_layer`, `layers`, `selected`, `brush`, `begin_stroke/stroke_to/end_stroke`,
 `export(...)`, `save/load`) still works unchanged.
 
 ```python
 from strata.engine import Engine
 eng = Engine(moderngl_ctx)
-eng.new_project("Canister", res=2048)            # or a Mesh from strata.mesh.load_mesh(path)
+eng.new_project("Canister", res=2048)            # or a Mesh from strata.geometry.mesh.load_mesh(path)
 eng.add_smart_material("Rusty Iron")
 eng.update(); eng.update_view(w, h); eng.render((x, y, w, h))
 ```
@@ -33,9 +33,9 @@ eng.update(); eng.update_view(w, h); eng.render((x, y, w, h))
 | `save(path, portable=False, backups=0)` / `load(path)` | Raster v3/v4/v5, managed v6, native journals v7, physical material repeat v8, material tiles v9, advanced bake controls v10, native graphs/import reports/continuation v11, authored objects/warp/decal v12, optional user/shader workflows v13; earlier versions remain readable. Atomic saves and staged restoration preserve resources/bakes. |
 | `set_resource_color_space(path, space)` | Managed-only undoable immutable-image interpretation: `None` (automatic), `'srgb'` or `'linear'`. Data channels bypass it. See architecture/COLOR.md. |
 | `journal`, `evaluation_report` | Native operation nodes/heads survive GPU history eviction. Larger export and resolution changes regenerate supported native paint; raster bases/checkpoints are resampled. See PAINT_OPERATIONS.md. |
-| `strata.reimport.prepare(eng, mesh_or_path, mapping=None, max_distance=None)` | Staged geometry/bake/native-paint revision with `.report`, `.commit()` and `.cancel()`. Commit writes a portable pre-reimport checkpoint; see MESH_REVISIONS.md. |
-| `strata.uvprep.prepare_mesh(mesh, settings, source_unit=None)` | Preserve/generate UVs through installed Blender; returns a new mesh. Optional tile_count=1..64 distributes intact angle-seam charts across UDIM pages. Settings and limits in UV_PREPARATION_SCALE.md. |
-| `strata.exporter.export_mesh(eng, path, coordinates='normalized')` | OBJ with generated UVs/material groups; coordinates also accept `'source'` and `'meters'`. Meter delivery requires declared units. |
+| `strata.geometry.reimport.prepare(eng, mesh_or_path, mapping=None, max_distance=None)` | Staged geometry/bake/native-paint revision with `.report`, `.commit()` and `.cancel()`. Commit writes a portable pre-reimport checkpoint; see MESH_REVISIONS.md. |
+| `strata.geometry.uvprep.prepare_mesh(mesh, settings, source_unit=None)` | Preserve/generate UVs through installed Blender; returns a new mesh. Optional tile_count=1..64 distributes intact angle-seam charts across UDIM pages. Settings and limits in UV_PREPARATION_SCALE.md. |
+| `strata.output.exporter.export_mesh(eng, path, coordinates='normalized')` | OBJ with generated UVs/material groups; coordinates also accept `'source'` and `'meters'`. Meter delivery requires declared units. |
 | `autosave(path, backups=3)` | Writes a portable recovery snapshot without clearing modified state or changing the manual-save destination. |
 | `prepare_save(path, portable=False, commit=True)` / `finish_save(snapshot)` | Capture owned CPU archive data on the graphics thread, then publish successful save state on that thread. Completion refuses to clear newer edits. Desktop saves run archive compression/write/verification on a worker; `save()` remains synchronous. See PERSISTENCE.md. |
 | `project_resources`, `project_diagnostics` | Resource manifest and actionable missing/changed resource or bake-restoration diagnostics. |
@@ -44,13 +44,13 @@ eng.update(); eng.update_view(w, h); eng.render((x, y, w, h))
 | `undo()` / `redo()` | Covers paint, masks, layer-tree edits, effect membership, property edits and resource relinking; restores saved-state revisions. |
 | `eng.modified`, `mark_saved()` | True when anything has changed since the last new / open / save: paint, masks, layer settings, layer tree, resolution or bake settings. Selection, display mode, camera and brush settings don't count. `new_project`, `load` and `save` reset it. It fingerprints the layer settings when read, so check it when you need it (e.g. on close), not every frame. The app uses it for the "Unsaved Changes" prompt on quit. |
 
-Mesh loading: `strata.mesh.load_mesh(path)` handles OBJ natively (objects → parts, `usemtl` → materials)
+Mesh loading: `strata.geometry.mesh.load_mesh(path)` handles OBJ natively (objects → parts, `usemtl` → materials)
 and FBX/glTF/GLB/DAE/PLY/STL/USD through assimp-py. `load_high_poly(path, low)` keeps the low-poly's
 normalisation. **Import agent:** if you build a `Mesh` yourself, fill `positions, normals, uvs, indices`
 and optionally `tri_material` + `material_names` (texture sets) and `parts` + `part_names`, then call
 `mesh.finalize(normalize_size=True)`.
 
-## Layer tree (`strata/layers.py`)
+## Layer tree (`strata/stack/layers.py`)
 
 Editable `Layer` fields (use `set_property` / `set_properties` for undo and cache invalidation):
 `name, visible, opacity, blend, chan_blend[7], chan_opacity[7], enabled[7], color, rough, metal, height, normal, emissive, opac, gen (MaskGen), proj (Projection), maps, effects, mask_effects, children, expanded`.
@@ -83,7 +83,7 @@ Lists for drop-downs: `BLEND_MODES` (32), `GENERATORS` (14), `PROJECTIONS`, `MES
 | `add_effect(kind, layer=None, mask=None, index=None, blend=0, opacity=1.0, **params)` | Mask effects go in `layer.mask_effects`, content effects in `layer.effects` (chosen from `kind` unless `mask=` is given). Params: see `EFFECT_DEFAULTS`. `remove_effect`, `move_effect(e, ±1)`. |
 | `set_geometry_mask(parts)` | Restrict a layer to mesh parts. |
 
-Smart masks / library (`strata/library.py`, stored in `~/.strata/library` or `$STRATA_LIBRARY`):
+Smart masks / library (`strata/material/library.py`, stored in `~/.strata/library` or `$STRATA_LIBRARY`):
 `list_library(kind)`, `import_resource(path, kind)`, `save_smart_material(eng, layers)`,
 `load_smart_material(eng, path)`, `apply_smart_mask(eng, layer, name_or_path)` (built-ins in
 `presets.SMART_MASKS`), `save_brush_preset / load_brush_preset`.
@@ -126,7 +126,7 @@ Fill-layer maps may be file paths or `bake:<name>` (a mesh map of the texture se
 screen / object / UV), hardness, flow, spacing, `stroke_opacity`, angle + `follow_path`, jitters,
 `alpha` (built-in names in `resources.BUILTIN_ALPHAS` or an image path), `stencil` + `stencil_xform`,
 `symmetry` (off / mirror / radial) + `sym_axis` + `radial_count`, `lazy`, pressure options,
-`tool` (`TOOL_PAINT, TOOL_SMUDGE, TOOL_CLONE, TOOL_PROJECTION` in `painter.py`), `mode` (paint/erase),
+`tool` (`TOOL_PAINT, TOOL_SMUDGE, TOOL_CLONE, TOOL_PROJECTION` in `paint/painter/`), `mode` (paint/erase),
 `target` (0 layer, 1 mask, 2 quick mask), per-channel `enabled` + values.
 
 The desktop exposes these advanced controls, `sym_center` and all seven `proj_maps`
@@ -168,7 +168,7 @@ UV Checker, Emissive, Opacity, Thickness, ID, World Space Normal, Position).
 `eng.renderer.load_environment(path_to_hdr_or_exr)`, `renderer.emissive_intensity`, `renderer.alpha_test`,
 `eng.camera` (`orbit`, `ortho`, `to_dict`). 2D view: `eng.render_2d(rect, channel, zoom, pan, ts_index)`.
 
-## Export (`strata/exporter.py`)
+## Export (`strata/output/exporter/`)
 
 ```python
 exporter.export_textures(eng, folder, template="Unreal Engine (Packed)", file_format=None,
@@ -245,18 +245,18 @@ SHADER_WORKFLOWS.md for precise scalar, shader, storage and qualification limits
 
 ## Delivery, extensions and source batch CLI (T19)
 
-`strata.delivery.export_blender(engine, path, size=None)` creates an atomic,
+`strata.output.delivery.export_blender(engine, path, size=None)` creates an atomic,
 verified Blender mesh/material ZIP; `export_glb(engine, path, size=None)` creates
 real indexed glTF 2.0 GLB. Both evaluate the same native materials, including
 supported higher-resolution paint replay. These are distinct from texture presets
 and legacy `export_mesh` OBJ output. See DELIVERY.md for supported models, physical
 units, Mikk normals, single-tile guards and actual target references.
 
-`strata.offline.capabilities()` and `render_bundle(bundle, output, size=512,
+`strata.output.offline.capabilities()` and `render_bundle(bundle, output, size=512,
 samples=32, backend="blender_cycles", timeout=300)` expose the separate optional
 renderer. Missing backends fail without creating output or changing a scene.
 
-`strata.extensions.builtins()` returns the version 1 registry; `execute` dispatches
+`strata.output.extensions.builtins()` returns the version 1 registry; `execute` dispatches
 native project/material/layer/channel/brush/export/delivery operations. Explicit
 modules declare `STRATA_EXTENSION_API=1` and register namespaced callbacks.
 `install_ui_command` bridges a registered action to a separate native menu and
@@ -265,7 +265,7 @@ API. See EXTENSIONS.md for exact signatures, ownership and error contracts.
 
 ## Live AI tools
 
-`strata.ai_tools.StrataTools(engine, capture=None, on_save=None)` exposes a bounded
+`strata.ai.tools.StrataTools(engine, capture=None, on_save=None)` exposes a bounded
 provider-independent tool contract over the native engine. `specifications()`
 returns MCP-compatible schemas; `call(name, arguments)` validates and executes
 on the owning engine thread. File output defaults to disabled (`allow_output`).

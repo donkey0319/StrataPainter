@@ -49,4 +49,4 @@ Periodic destructive compaction or a fixed operation limit is not applied.
 
 ## Engine API
 
-`engine.journal` exposes nodes/heads. `evaluate_set(engine, ts, size)` in `strata.evaluation` is a context manager yielding `(temporary_set, report)`. The exporter and `set_resolution` share this path. Do not retain temporary GPU textures after the context exits. Regenerated 4K output equals direct 4K evaluation exactly.
+`engine.journal` exposes nodes/heads. `evaluate_set(engine, ts, size)` in `strata.stack.evaluation` is a context manager yielding `(temporary_set, report)`. The exporter and `set_resolution` share this path. Do not retain temporary GPU textures after the context exits. Regenerated 4K output equals direct 4K evaluation exactly.

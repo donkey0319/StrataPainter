@@ -31,7 +31,7 @@ not switch the active material, rewrite layer values or clear undo history.
 Python operations used by both GUI and batch:
 
 ```python
-from strata.delivery import export_blender, export_glb
+from strata.output.delivery import export_blender, export_glb
 export_blender(engine, "export/asset.zip", size=1024)
 export_glb(engine, "export/asset.glb", size=1024)
 ```
@@ -45,7 +45,7 @@ arbitrary resolutions. The existing GPU allocation/evaluation limits still apply
 
 ## Blender setup
 
-Extract the ZIP to obtain `blender_delivery.py` and `bundleio.py`, then run:
+Extract the ZIP to obtain `output/blender_delivery.py` and `output/bundleio.py`, then run:
 
 ```powershell
 blender --background --factory-startup --python blender_delivery.py -- asset.zip --save asset.blend
@@ -54,7 +54,7 @@ blender --background --factory-startup --python blender_delivery.py -- asset.zip
 The scripts also work directly from the source checkout:
 
 ```powershell
-blender --background --factory-startup --python strata/blender_delivery.py -- export/asset.zip --save export/asset.blend
+blender --background --factory-startup --python strata/output/blender_delivery.py -- export/asset.zip --save export/asset.blend
 ```
 
 For an already running Blender Python host, explicitly load the setup script with
@@ -87,7 +87,7 @@ The ZIP contains:
   finite values, index ownership and zero normals are validated.
 - `textures/set_###/channel_##.exr`: full-precision float color/data sources.
   Numeric filenames avoid material-name/path collisions.
-- `blender_delivery.py` and `bundleio.py`: inspectable standalone setup code.
+- `output/blender_delivery.py` and `output/bundleio.py`: inspectable standalone setup code.
 
 Each resource has a SHA-256 and byte length. Import validates the complete file
 inventory and rejects tampering, duplicate/case-colliding paths, traversal,
@@ -146,7 +146,7 @@ The JSON result names the actual destination and backend/version. Render limits
 are 16–4096 pixels and 1–1024 samples; the API has a bounded subprocess timeout.
 The backend does not overwrite or save a user's current Blender scene.
 
-`strata.offline.render_bundle(bundle, output, size=512, samples=32,
+`strata.output.offline.render_bundle(bundle, output, size=512, samples=32,
 backend="blender_cycles", timeout=300)` exposes the same operation. Missing or
 unsupported backends raise `BackendUnavailable` before creating output; CLI errors
 are JSON on stderr with exit code 2. Painting/exporting do not require an offline

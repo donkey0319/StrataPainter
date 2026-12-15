@@ -42,7 +42,7 @@ include the new document, not an indefinitely growing collection of prior projec
 Publication and preview teardown run after the UI draw frame, so queued image
 references are not destroyed while ImGui renders.
 
-Engine API: strata.reimport.preview(engine, mesh_or_path, mapping=None,
+Engine API: strata.geometry.reimport.preview(engine, mesh_or_path, mapping=None,
 max_distance=None) returns (mesh, report). prepare(...) stages a proposal with
 .stage, .report, .commit() and .cancel(). Mapping keys are set pids and values
 are material-index lists; an empty list deliberately retains an unassigned set.

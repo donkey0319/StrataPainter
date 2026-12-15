@@ -3,7 +3,7 @@ import copy
 import numpy as np
 from imgui_bundle import imgui,portable_file_dialogs as pfd
 from .theme import V2,col32
-from .. import authored
+from ..stack import authored
 
 
 class AuthoredUI:

@@ -2,8 +2,8 @@
 import copy
 import json
 from imgui_bundle import imgui
-from .. import exporter
-from ..exportsettings import validate
+from ..output import exporter
+from ..output.exportsettings import validate
 from .theme import V2
 
 

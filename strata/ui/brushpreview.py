@@ -3,9 +3,9 @@ import os
 
 import numpy as np
 
-from ..layers import Brush
-from ..painter import Stroke, Surface, TOOL_PAINT, View
-from ..viewinput import UVMapping
+from ..stack.layers import Brush
+from ..paint.painter import Stroke, Surface, TOOL_PAINT, View
+from ..paint.viewinput import UVMapping
 
 
 class BrushPreview:

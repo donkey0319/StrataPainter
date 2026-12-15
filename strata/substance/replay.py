@@ -21,9 +21,9 @@ import math
 
 import numpy as np
 
-from ..layers import Brush, N_CH
-from ..mathutil import normalize
-from ..painter import Stroke, Surface, View
+from ..stack.layers import Brush, N_CH
+from ..core.mathutil import normalize
+from ..paint.painter import Stroke, Surface, View
 from . import hbo
 from .hbo import val
 

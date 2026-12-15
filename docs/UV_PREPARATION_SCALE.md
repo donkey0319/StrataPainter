@@ -71,7 +71,7 @@ coordinates, or meters. Source export reverses the saved normalization transform
 meter export additionally applies the declared unit. UVs/normals/material groups
 remain intact. Meter delivery rejects unspecified units before writing.
 
-API: strata.uvprep.prepare_mesh(mesh, settings, source_unit=None) returns a new
+API: strata.geometry.uvprep.prepare_mesh(mesh, settings, source_unit=None) returns a new
 mesh; uv_status(mesh) reports valid triangles. new_project accepts uv_settings
 and source_unit. export_mesh(engine, path, coordinates='normalized') also accepts
 'source' and 'meters'. UV settings are method ('smart'/'angle'), preserve_valid,

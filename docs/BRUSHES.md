@@ -41,7 +41,7 @@ stencil placement. Existing stencil, clone-source, smudge and quick-mask control
 remain available. Clone/smudge use Flow for strength; the UI explains that stroke
 opacity applies to paint/projection rather than exposing an ineffective slider.
 
-On Windows, `strata/tablet.py` observes Windows Ink `WM_POINTER` pen messages on
+On Windows, `strata/paint/tablet.py` observes Windows Ink `WM_POINTER` pen messages on
 the GLFW window. `GetPointerPenInfo` supplies pressure normalized from 0–1024;
 the adapter checks the pressure-valid bit and clamps the result. It forwards all
 messages to the original window procedure so GLFW retains position/button and

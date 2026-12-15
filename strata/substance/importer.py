@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..mesh import Mesh
+from ..geometry.mesh import Mesh
 from . import assbin, hbo
 from .convert import Converter, ImportResult, MaskBuild, convert_mask_preset, convert_preset, Notes
 from .spfile import SPFile, SPFileError
@@ -180,7 +180,7 @@ def _project_mesh(spf: SPFile, mats: list, name: str) -> Mesh:
             return scene_mat
         return 0
 
-    from ..mesh import compute_vertex_normals
+    from ..geometry.mesh import compute_vertex_normals
     P, N, T, I, TM, PT, base = [], [], [], [], [], [], 0
     part_names = []
     for k, m in enumerate(meshes):

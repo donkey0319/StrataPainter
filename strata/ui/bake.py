@@ -5,8 +5,8 @@ import time
 from contextlib import contextmanager
 import glfw
 from imgui_bundle import imgui
-from ..baker import BakeSettings, ID_SOURCES, ID_GENERATORS
-from .. import meshmap
+from ..bake.baker import BakeSettings, ID_SOURCES, ID_GENERATORS
+from ..geometry import meshmap
 from .theme import V2
 
 
@@ -287,7 +287,7 @@ class BakeUI:
 
     @contextmanager
     def correction_thumbnail(self, source, kind):
-        from .. import shaders as S
+        from ..render import shaders as S
         e = self.app.engine
         preview = e.gpu.texture(tuple(min(256, n) for n in source.size), 4, dtype="f1")
         fbo = None

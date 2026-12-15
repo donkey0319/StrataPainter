@@ -11,7 +11,7 @@ transform, directional-warp and sharpen recipes, per-node parameters, content-ch
 selection and two-to-eight gradient stops with editable positions/colors. Property
 edits use ordinary undo. Effects retain normal row ordering, blending and opacity.
 Recipes create explicit versioned DAGs; they do not infer execution from layer names.
-`strata.graphs.node`, `preset` and `validate` also support authored DAGs through Python.
+`strata.stack.graphs.node`, `preset` and `validate` also support authored DAGs through Python.
 
 A graph is `{version: 1, nodes: [...], output: node_id}`. Nodes have a unique `id`,
 `op`, prior-node `inputs` and explicit `params`. Forward/cyclic inputs, unknown

@@ -3,8 +3,8 @@ import copy
 import json
 from imgui_bundle import imgui
 from .theme import V2
-from ..layers import BLEND_MODES
-from .. import exporter
+from ..stack.layers import BLEND_MODES
+from ..output import exporter
 
 
 class ChannelsUI:

@@ -42,14 +42,14 @@ class MeshRevisionUI:
             self.prepared = None
 
     def inspect(self, path):
-        from ..reimport import preview
+        from ..geometry.reimport import preview
         self._cancel_stage()
         self.path, self.mapping, self.error = path, {}, ""
         try:
             source = path
             if self.auto_uv:
-                from ..mesh import load_mesh
-                from ..uvprep import prepare_mesh
+                from ..geometry.mesh import load_mesh
+                from ..geometry.uvprep import prepare_mesh
                 source = prepare_mesh(load_mesh(path, xform=self.app.engine.mesh.extra.get("xform"), require_uvs=False),
                                       {"resolution": self.app.engine.res, "tile_count": self.uv_tiles})
             self.mesh, self.report = preview(self.app.engine, source)
@@ -62,7 +62,7 @@ class MeshRevisionUI:
                 for pid, selected in self.mapping.items() if selected}
 
     def stage(self):
-        from ..reimport import prepare
+        from ..geometry.reimport import prepare
         self._cancel_stage()
         try:
             self.app._finish_fill_projection(cancel=True)

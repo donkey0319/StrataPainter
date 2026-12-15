@@ -6,8 +6,8 @@ from __future__ import annotations
 import moderngl
 import numpy as np
 
-from .. import shaders as S
-from ..viewinput import UVMapping
+from ..render import shaders as S
+from ..paint.viewinput import UVMapping
 
 UV_FS = S.HEADER + S.ALBEDO_VALIDATION + """
 uniform sampler2D u_col; uniform sampler2D u_rmh; uniform sampler2D u_nrm;

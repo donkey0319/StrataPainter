@@ -10,9 +10,9 @@ import os
 
 from imgui_bundle import imgui
 
-from ..channels import CHANNEL_DESCRIPTORS, BY_KEY
-from ..imageio import read_image
-from ..layers import BLEND_MODES, PROJECTIONS
+from ..stack.channels import CHANNEL_DESCRIPTORS, BY_KEY
+from ..core.imageio import read_image
+from ..stack.layers import BLEND_MODES, PROJECTIONS
 from .theme import V2
 
 
@@ -204,7 +204,7 @@ class MaterialUI:
                 if changed:app._edit_value("Mapping",projection,"mode",modes[index],True)
         else:app.p_combo("Mapping", projection, "mode", PROJECTIONS)
         self._vector("Projection scale", projection, "scale", .01, -1024., 1024.)
-        from ..uvprep import meters_per_project_unit
+        from ..geometry.uvprep import meters_per_project_unit
         try:
             meters_per_project_unit(app.engine.mesh)
             units_known = True

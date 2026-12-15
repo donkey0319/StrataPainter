@@ -1,6 +1,6 @@
 # Extension and batch API v1
 
-`strata.extensions.API_VERSION == 1` is the public command extension contract.
+`strata.output.extensions.API_VERSION == 1` is the public command extension contract.
 It is an explicit Python host API shared by source CLI jobs and optional GUI
 commands. Extensions are not loaded from native projects, delivery manifests,
 shelf metadata, filenames or the working directory automatically.
@@ -8,7 +8,7 @@ shelf metadata, filenames or the working directory automatically.
 ## Native operations
 
 ```python
-from strata.extensions import builtins
+from strata.output.extensions import builtins
 registry = builtins()
 registry.execute(engine, "layer.add", {"kind": "fill", "name": "Finish"})
 registry.execute(engine, "layer.configure", {"values": {"rough": 0.3}})

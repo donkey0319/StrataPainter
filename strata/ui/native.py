@@ -1,7 +1,8 @@
 """Searchable native shelf calling the shared library/export engine APIs."""
 import os
 from imgui_bundle import imgui
-from .. import library, exporter
+from ..material import library
+from ..output import exporter
 from .theme import V2
 
 

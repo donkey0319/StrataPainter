@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-from .extensions import API_VERSION,builtins,load_extension
+from .output.extensions import API_VERSION,builtins,load_extension
 
 
 @contextmanager
@@ -31,7 +31,7 @@ def run_job(engine,job,registry=None,base=None):
             for key in ("path","folder"):
                 if key in params:params[key]=str((base/params[key]).resolve())
             if command=="project.new" and "mesh" in params:
-                from .mesh import BUILTIN_MESHES
+                from .geometry.mesh import BUILTIN_MESHES
                 if params["mesh"] not in BUILTIN_MESHES:params["mesh"]=str((base/params["mesh"]).resolve())
             if command=="textures.export" and isinstance(params.get("template"),str) and params["template"].endswith(".json"):
                 params["template"]=str((base/params["template"]).resolve())
@@ -58,10 +58,10 @@ def main(argv=None):
             with redirect_stdout(sys.stderr):load_extension(registry,module)
         if args.command=="commands":result={"api_version":API_VERSION,"commands":registry.describe()}
         elif args.command=="capabilities":
-            from .offline import capabilities
+            from .output.offline import capabilities
             result=capabilities()
         elif args.command=="render":
-            from .offline import render_bundle
+            from .output.offline import render_bundle
             result=render_bundle(args.bundle,args.output,args.size,args.samples,args.backend)
         else:
             path=Path(args.job).resolve()

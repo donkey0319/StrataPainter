@@ -15,11 +15,11 @@ import webbrowser
 
 from imgui_bundle import imgui
 
-from .. import ai_connect
-from ..ai_auth import Account, login_required
-from ..ai_bridge import Bridge
-from ..ai_providers import AgentRun
-from ..ai_tools import StrataTools, capture_size
+from ..ai import connect as ai_connect
+from ..ai.auth import Account, login_required
+from ..ai.bridge import Bridge
+from ..ai.providers import AgentRun
+from ..ai.tools import StrataTools, capture_size
 from .chat_text import ChatText
 from .theme import ICON, V2, V4, col32
 
@@ -273,7 +273,7 @@ class Conversation:
         bridge = self.connection()
         return json.dumps({"mcpServers": {"strata": {
             "command": sys.executable,
-            "args": [str(Path(__file__).resolve().parents[1] / "ai_mcp.py")],
+            "args": [str(Path(__file__).resolve().parents[1] / "ai" / "mcp.py")],
             "env": {"STRATA_BRIDGE_URL": bridge.url, "STRATA_BRIDGE_TOKEN": bridge.token}}}}, indent=2)
 
     def answer(self, request, answers):

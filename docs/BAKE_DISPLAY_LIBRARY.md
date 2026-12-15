@@ -62,7 +62,7 @@ library and exporter rather than a separate material pipeline.
   cached evaluated maps. Display metadata is optional and defaults to legacy
   values. Ordinary projects remain v3; independent mask paint remains v4.
 - `library.import_native` validates native imports. Existing save/load APIs remain
-  available. CPU alpha definitions moved unchanged to `strata/alphas.py`, with
+  available. CPU alpha definitions moved unchanged to `strata/paint/alphas.py`, with
   old resource-module names re-exported; CPU brush serialization needs no GL.
 
 ## Limits

@@ -13,7 +13,7 @@ Polygon fill and the 3D material picker also address tiled data explicitly.
 
 ## Addressing and geometry foundation
 
-strata.tiles.TileAddress is a stable integer (u,v), ordered by UDIM number:
+strata.udim.tiles.TileAddress is a stable integer (u,v), ordered by UDIM number:
 1001 + u + 10v. Supported UDIM coordinates have u in 0–9, nonnegative v, and a
 four-digit result at most 9999. Negative coordinates and a would-be eleventh
 column are rejected instead of aliasing the next row. This follows the ten-wide
@@ -41,7 +41,7 @@ future evaluation keys must additionally contain set pid, tile and document revi
 
 ## Texture residency foundation
 
-strata.tilestore.TileStore owns pages keyed by (material set pid, TileAddress).
+strata.udim.tilestore.TileStore owns pages keyed by (material set pid, TileAddress).
 Its explicit resident byte limit works alongside the existing GPU texture budget.
 Acquire a lease on the owning GL thread; allocate named owner/channel textures
 through that lease. Active pages are pinned. Unleased pages are evicted in LRU

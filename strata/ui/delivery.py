@@ -2,7 +2,7 @@
 from pathlib import Path
 from imgui_bundle import imgui,portable_file_dialogs as pfd
 from .theme import V2
-from .. import delivery
+from ..output import delivery
 
 
 class DeliveryUI:
