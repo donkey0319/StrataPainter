@@ -11,6 +11,12 @@ from .memory import MemoryBudget
 
 _NP = {"f2": np.float16, "f4": np.float32, "f1": np.uint8}
 
+# moderngl.Program has no __contains__, so `"u_name" in prog` walks every member
+# through __iter__. Uniform checks run thousands of times per painted frame;
+# answer them with the program's dictionary lookup instead.
+if "__contains__" not in vars(moderngl.Program) and hasattr(moderngl.Program, "get"):
+    moderngl.Program.__contains__ = lambda self, key: self.get(key, None) is not None
+
 
 class GPU:
     """Owns the context-wide utilities: programs, full-screen quad, blit and dilation."""
@@ -163,6 +169,46 @@ class GPU:
         for f in fbos:
             f.release()
 
+    def dilate_set(self, textures, partners, coverage: moderngl.Texture, iterations: int):
+        """dilate() for several same-size textures in one pass per iteration.
+        partners: matching work textures whose contents may be overwritten; they
+        stand in for dilate()'s scratch copies so no extra memory is allocated."""
+        textures, partners = list(textures), list(partners)
+        if iterations <= 0 or not textures:
+            return
+        n = len(textures)
+        prog = self.fs_program(f"dilate_set{n}", S.dilate_set_fs(n))
+        size = textures[0].size
+        cov = [self.scratch("dil_cov0", size, 1, "f1"), self.scratch("dil_cov1", size, 1, "f1")]
+        self.blit(coverage, cov[0])
+        sets = [textures, partners]
+        fbos = [self.ctx.framebuffer(partners + [cov[1]]), self.ctx.framebuffer(textures + [cov[0]])]
+        self.ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        for i in range(n):
+            prog[f"u_src{i}"] = i
+        prog["u_cov"] = n
+        filters = [t.filter for t in textures + partners]
+        nearest = (moderngl.NEAREST, moderngl.NEAREST)
+        try:
+            for step in range(iterations):
+                s = step % 2
+                fbos[s].use()
+                self.ctx.viewport = (0, 0, size[0], size[1])
+                for unit, tex in enumerate(sets[s]):
+                    tex.filter = nearest
+                    tex.use(unit)
+                cov[s].filter = nearest
+                cov[s].use(n)
+                self.draw_quad(prog)
+        finally:
+            for f in fbos:
+                f.release()
+            for tex, old in zip(textures + partners, filters):
+                tex.filter = old
+        if iterations % 2 == 1:
+            for src, dst in zip(partners, textures):
+                self.blit(src, dst)
+
     def blur(self, src: moderngl.Texture, dst: moderngl.Texture, radius: float):
         """Separable gaussian blur src -> dst (same size/format)."""
         prog = self.fs_program("blur", S.BLUR_FS)
@@ -193,6 +239,14 @@ class GPU:
         fbo.release()
         return np.frombuffer(data, np.float32).reshape(tex.size[1], tex.size[0], comps)
 
+    def read_bytes(self, tex: moderngl.Texture, dtype: str) -> bytes:
+        """Raw texture contents (row 0 = bottom) in a GL readback dtype such as "f2"."""
+        fbo = self.ctx.framebuffer([tex])
+        try:
+            return fbo.read(components=tex.components, dtype=dtype)
+        finally:
+            fbo.release()
+
     def read_texel(self, tex: moderngl.Texture, uv) -> np.ndarray:
         x = int(np.clip(uv[0], 0, 1 - 1e-7) * tex.size[0])
         y = int(np.clip(uv[1], 0, 1 - 1e-7) * tex.size[1])
@@ -219,6 +273,36 @@ class GPUMesh:
         self.ibo = gpu.ctx.buffer(mesh.indices.astype(np.uint32).tobytes())
         self._subsets = {}       # key -> index buffer
         self._vaos = {}
+        # The arrays the vertex buffer was built from (meshes replace arrays, never edit them).
+        self._source = (mesh.positions, mesh.uvs, mesh.indices)
+        self._cells = None
+
+    def cells(self):
+        """Triangles grouped by a uniform grid over their centroids, as per-cell
+        world bounds and UV bounds: (lo (K,3), hi (K,3), uv_lo (K,2), uv_hi (K,2)).
+        A cell's bounds enclose every triangle in it, so a query is conservative."""
+        if self._cells is None:
+            positions, uvs, indices = self._source
+            tris = np.asarray(indices, np.int64).reshape(-1, 3)
+            if not len(tris):
+                empty = np.empty((0, 3)), np.empty((0, 3)), np.empty((0, 2)), np.empty((0, 2))
+                self._cells = empty
+                return empty
+            corners = np.asarray(positions, np.float64)[tris]
+            corners_uv = np.asarray(uvs, np.float64)[tris]
+            lo, hi = corners.min(1), corners.max(1)
+            uv_lo, uv_hi = corners_uv.min(1), corners_uv.max(1)
+            grid = int(np.clip(round((len(tris) / 8.0) ** (1.0 / 3.0)), 1, 64))
+            box_lo, box_hi = lo.min(0), hi.max(0)
+            centre = (lo + hi) * 0.5
+            cell = np.clip(((centre - box_lo) / np.maximum(box_hi - box_lo, 1e-12) * grid).astype(np.int64), 0, grid - 1)
+            key = (cell[:, 0] * grid + cell[:, 1]) * grid + cell[:, 2]
+            order = np.argsort(key, kind="stable")
+            key = key[order]
+            starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+            self._cells = tuple(np.ascontiguousarray(f.reduceat(a[order], starts, axis=0)) for f, a in
+                                ((np.minimum, lo), (np.maximum, hi), (np.minimum, uv_lo), (np.maximum, uv_hi)))
+        return self._cells
 
     def add_subset(self, key, tri_ids):
         idx = self.mesh.indices[np.asarray(tri_ids, np.int64)]

@@ -253,6 +253,33 @@ void main() {
 }
 """
 
+def dilate_set_fs(n):
+    """DILATE_FS for n same-size textures at once: coverage is evaluated once per
+    texel and each value output matches what DILATE_FS writes for that texture."""
+    srcs = "".join(f"uniform sampler2D u_src{i};\nlayout(location={i}) out vec4 o_val{i};\n" for i in range(n))
+    keep = "".join(f"o_val{i} = texture(u_src{i}, v_uv); " for i in range(n))
+    zero = "".join(f"vec4 acc{i} = vec4(0.0); " for i in range(n))
+    gather = "".join(f"acc{i} += texture(u_src{i}, q); " for i in range(n))
+    average = "".join(f"o_val{i} = acc{i} / n; " for i in range(n))
+    return HEADER + srcs + f"""
+uniform sampler2D u_cov;
+in vec2 v_uv;
+layout(location={n}) out vec4 o_cov;
+void main() {{
+    vec2 px = 1.0 / vec2(textureSize(u_src0, 0));
+    float c = texture(u_cov, v_uv).r;
+    if (c > 0.5) {{ {keep}o_cov = vec4(1.0); return; }}
+    {zero}float n = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {{
+        vec2 q = v_uv + vec2(x, y) * px;
+        if (texture(u_cov, q).r > 0.5) {{ {gather}n += 1.0; }}
+    }}
+    if (n > 0.0) {{ {average}o_cov = vec4(1.0); }}
+    else {{ {keep}o_cov = vec4(0.0); }}
+}}
+"""
+
+
 # separable gaussian blur, any texture
 BLUR_FS = HEADER + """
 uniform sampler2D u_src;

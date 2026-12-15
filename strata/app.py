@@ -2640,11 +2640,11 @@ class App:
         self._finish_property_edit()
         apply_smart_mask(self.engine,layer,key)
 
-    def _sphere_preview(self, dl, layers, p, t):
+    def _sphere_preview(self, dl, layers, p, t, token=None):
         if not hasattr(self, "material_previews"):
             self.material_previews = MaterialPreviews(self.engine)
         try:
-            texture = self.material_previews.texture(layers)
+            texture = self.material_previews.texture(layers, token)
             dl.add_image(imgui.ImTextureRef(texture.glo), p, V2(p.x + t, p.y + t), V2(0, 1), V2(1, 0))
         except Exception as error:
             message = f"Material preview failed: {error}"
@@ -2654,19 +2654,20 @@ class App:
 
     def _ball(self, dl, cx, cy, r, col, rough=0.5, metal=0.0):
         # Also used for the placeholder while a Substance thumbnail loads.
-        layer = preset_fill("Preview", "Steel", color=list(col), rough=rough, metal=metal, seed=0.0)
-        self._sphere_preview(dl, [layer], V2(cx - r / 0.72, cy - r / 0.72), r * 2 / 0.72)
+        layers = lambda: [preset_fill("Preview", "Steel", color=list(col), rough=rough, metal=metal, seed=0.0)]
+        self._sphere_preview(dl, layers, V2(cx - r / 0.72, cy - r / 0.72), r * 2 / 0.72,
+                             token=("ball", tuple(col), rough, metal))
 
     def _draw_asset_thumb(self, dl, kind, key, p, t):
         if kind == "mat":
-            self._sphere_preview(dl, [preset_fill(key, key, seed=0.0)], p, t)
+            self._sphere_preview(dl, lambda: [preset_fill(key, key, seed=0.0)], p, t, token=("mat", key))
         elif kind == "recipe":
             if key not in self._recipe_cache:
                 preview = preset_fill(key,"Ceramic",mask_effects=SMART_MASKS[key](),seed=0.)
                 self._recipe_cache[key]=[preset_fill("Base","Rubber",seed=0.),preview]
-            self._sphere_preview(dl,self._recipe_cache[key],p,t)
+            self._sphere_preview(dl,self._recipe_cache[key],p,t,token=("recipe",key))
         elif kind == "smart":
-            self._sphere_preview(dl, self._smart_cache[key], p, t)
+            self._sphere_preview(dl, self._smart_cache[key], p, t, token=("smart", key))
         else:
             m = t * 0.14
             a, b = V2(p.x + m, p.y + m), V2(p.x + t - m, p.y + t - m)

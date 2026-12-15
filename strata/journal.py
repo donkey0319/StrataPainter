@@ -64,11 +64,45 @@ def validate_operation(op):
             raise ValueError("Invalid native dab values")
 
 
+_CONSTANT_STREAMS = {}
+
+
+def _compress(raw, texel_bytes):
+    """zlib.compress(raw, 1), reusing the stream for repeated constant buffers
+    (a new layer's first checkpoint is one value repeated over every texel)."""
+    view = {8: np.uint64, 4: np.uint32, 2: np.uint16}.get(texel_bytes)
+    if view is None or not raw or len(raw) % texel_bytes:
+        return zlib.compress(raw, 1)
+    texels = np.frombuffer(raw, view)
+    if not (texels == texels[0]).all():
+        return zlib.compress(raw, 1)
+    key = (len(raw), bytes(raw[:texel_bytes]))
+    data = _CONSTANT_STREAMS.get(key)
+    if data is None:
+        data = zlib.compress(raw, 1)
+        if len(_CONSTANT_STREAMS) >= 16:
+            _CONSTANT_STREAMS.pop(next(iter(_CONSTANT_STREAMS)))
+        _CONSTANT_STREAMS[key] = data
+    return data
+
+
+_REVISION_ARRAYS = ("positions", "normals", "uvs", "indices", "tangents", "tri_material")
+
+
 def mesh_revision(mesh):
+    # Mesh arrays are replaced, never edited in place: reuse the digest while
+    # the same array objects are attached instead of rehashing every stroke.
+    arrays = tuple(getattr(mesh, name) for name in _REVISION_ARRAYS)
+    cached = getattr(mesh, "__dict__", {}).get("_revision_cache")
+    if cached is not None and len(cached[0]) == len(arrays) and all(a is b for a, b in zip(cached[0], arrays)):
+        return cached[1]
     digest = hashlib.sha256()
-    for name in ("positions", "normals", "uvs", "indices", "tangents", "tri_material"):
-        digest.update(np.ascontiguousarray(getattr(mesh, name)).tobytes())
-    return digest.hexdigest()
+    for array in arrays:
+        digest.update(np.ascontiguousarray(array).tobytes())
+    result = digest.hexdigest()
+    if hasattr(mesh, "__dict__"):
+        mesh.__dict__["_revision_cache"] = (arrays, result)
+    return result
 
 
 def freeze_brush(brush):
@@ -117,8 +151,14 @@ class Journal:
         key = self.key(owner, target)
         pixels = {}
         for channel, texture in textures.items():
-            values = engine.gpu.read(texture).astype("float16")
-            pixels[channel] = {"shape": list(values.shape), "data": zlib.compress(values.tobytes())}
+            if texture.dtype == "f2":
+                # Half-float storage reads back exactly; skip the float32 round trip.
+                raw = engine.gpu.read_bytes(texture, "f2")
+                shape = [texture.size[1], texture.size[0], texture.components]
+            else:
+                values = engine.gpu.read(texture).astype("float16")
+                raw, shape = values.tobytes(), list(values.shape)
+            pixels[channel] = {"shape": shape, "data": _compress(raw, 2 * shape[2])}
         uid = uuid.uuid4().hex
         self.nodes[uid] = {"parent": self.heads.get(key), "key": key, "kind": "checkpoint", "reason": reason,
                            "pixels": pixels, "operation": operation}

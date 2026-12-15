@@ -2,6 +2,7 @@
 from collections import OrderedDict
 import copy
 import json
+import time
 
 import moderngl
 
@@ -16,10 +17,17 @@ from .renderer import Camera, Renderer
 class MaterialPreviews:
     SIZE = 160
     LIMIT = 64
+    # Token lookups skip rebuilding and serialising layers every frame. A few
+    # tokens per frame are re-keyed in full (oldest first) so on-disk bitmap
+    # edits still reach their thumbnails without a frame-time spike.
+    REVALIDATE_SECONDS = 1.0
+    REVALIDATE_PER_FRAME = 2
 
     def __init__(self, engine):
         self.engine = engine
         self.cache = OrderedDict()
+        self.tokens = {}
+        self._revalidated = 0
         self.gm = self.bakes = self.comp = None
         self.renderer = None
         self.pipeline = None
@@ -53,7 +61,27 @@ class MaterialPreviews:
         self.renderer.scene = self.renderer.program_for(e.color)
         self.renderer.pipeline = e.color
 
-    def texture(self, layers):
+    def texture(self, layers, token=None):
+        """Thumbnail texture for layers. layers may be a callable that builds them.
+        token: a hashable name for a stable description (for example a preset
+        name); repeated lookups then reuse the previous full key."""
+        if token is not None:
+            token = (token, self.engine.color.cache_id)
+            entry = self.tokens.get(token)
+            if entry is not None and entry[0] in self.cache:
+                now = time.monotonic()
+                if now - entry[1] < self.REVALIDATE_SECONDS or self._revalidated >= self.REVALIDATE_PER_FRAME:
+                    self.cache.move_to_end(entry[0])
+                    return self.cache[entry[0]]
+                self._revalidated += 1
+        if callable(layers):
+            layers = layers()
+        key, texture = self._texture(layers)
+        if token is not None:
+            self.tokens[token] = (key, time.monotonic())
+        return texture
+
+    def _texture(self, layers):
         e, ctx = self.engine, self.engine.ctx
         specs = [layer.to_dict() for layer in layers]
         def stable(value):
@@ -68,7 +96,7 @@ class MaterialPreviews:
         key = json.dumps((stable(specs), maps, e.color.cache_id), sort_keys=True)
         if key in self.cache:
             self.cache.move_to_end(key)
-            return self.cache[key]
+            return key, self.cache[key]
         viewport, scissor = ctx.viewport, ctx.scissor
         previous = ctx.fbo
         texture = fbo = depth = None
@@ -92,7 +120,7 @@ class MaterialPreviews:
                                           [(None, self.comp, self.bakes)], (0, 0, self.SIZE, self.SIZE),
                                           background=False)
             self.cache[key] = texture
-            return texture
+            return key, texture
         except Exception:
             if texture is not None:
                 texture.release()
@@ -110,13 +138,17 @@ class MaterialPreviews:
 
     def finish_frame(self):
         # ImGui holds texture IDs until its draw lists have been submitted.
+        self._revalidated = 0
         while len(self.cache) > self.LIMIT:
             self.cache.popitem(last=False)[1].release()
+        if len(self.tokens) > 4 * self.LIMIT:
+            self.tokens = {k: v for k, v in self.tokens.items() if v[0] in self.cache}
 
     def release(self):
         for texture in self.cache.values():
             texture.release()
         self.cache.clear()
+        self.tokens.clear()
         for target in (self.comp, self.bakes, self.gm):
             if target is not None:
                 target.release()

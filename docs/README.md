@@ -40,6 +40,8 @@ Python 3.12+/3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python run
 - Interactive preview and export share one evaluator and one export manifest.
 - Built-in channels `C/R/M/H/N/E/O` (color, roughness, metallic, height, normal, emissive, opacity) stay compatible.
 - Add actions to the command registry (`ui/commands.py`) so menus, shortcuts and Ctrl+K search share them.
+- Mesh arrays (`positions`, `uvs`, `indices`, ...) are replaced, never edited in place. `Mesh.bounds`, `mesh_revision` and `GPUMesh.cells` (per-dab scissor culling) cache by array identity.
+- Per-frame paths stay cheap: no layer serialisation, shader-source generation or full-texture CPU work per frame or per dab. Asset thumbnails use `MaterialPreviews.texture(..., token=)` with staggered revalidation.
 
 ## Project format versions
 

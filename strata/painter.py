@@ -8,6 +8,7 @@ screen-space pick buffer, so they work across UV seams.
 """
 from __future__ import annotations
 
+import functools
 import math
 import re
 import time
@@ -29,10 +30,18 @@ COVER_BLEND = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
 
 TOOL_PAINT, TOOL_SMUDGE, TOOL_CLONE, TOOL_PROJECTION = range(4)
 IDENTITY = np.eye(4)
+_EYE3 = np.eye(3)
+_W_ROW = np.array((0.0, 0.0, 0.0, 1.0))
 
 
 def channel_shader(source, keys):
     """Compact MRT locations for authored channels; retain the established shader math."""
+    # Called for every dab before the compiled-program cache lookup: memoise the text.
+    return _channel_shader(source, tuple(keys))
+
+
+@functools.lru_cache(maxsize=256)
+def _channel_shader(source, keys):
     keys = ["H" if is_user(key) else key for key in keys]
     enabled = {channel.index: index for index, channel in enumerate(c for c in CHANNEL_DESCRIPTORS if c.key in keys)}
     for channel in CHANNEL_DESCRIPTORS:
@@ -294,6 +303,33 @@ class Painter:
         ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
 
     # ------------------------------------------------------------------ dabs
+    @staticmethod
+    def _dab_scissor(gm: GPUMesh, view: View, dab: Dab, size):
+        """Texture-space rectangle holding every texel a 3D dab can write, or None.
+        dabAlpha() rejects surface points farther than 3 radii from the hit, so
+        only triangles reaching that sphere can produce fragments."""
+        if view.uv_mapping is not None:
+            return None
+        inverse = np.asarray(dab.sym_inv, float)
+        linear = inverse[:3, :3]
+        if (np.abs(linear.T @ linear - _EYE3).max() > 1e-6 or np.abs(inverse[3] - _W_ROW).max() > 1e-12):
+            return None            # only rigid symmetry maps the sphere to a sphere
+        centre = linear.T @ (np.asarray(dab.hit, float)[:3] - inverse[:3, 3])
+        reach = float(dab.radius) * 3.0 * (1.0 + 1e-4) + 1e-6
+        lo, hi, uv_lo, uv_hi = gm.cells()
+        gap = np.maximum(np.maximum(lo - centre, centre - hi), 0.0)
+        near = np.einsum("ij,ij->i", gap, gap) <= reach * reach
+        if not near.any():
+            return (0, 0, 0, 0)
+        w, h = size
+        x0 = max(int(np.floor(uv_lo[near, 0].min() * w)) - 2, 0)
+        y0 = max(int(np.floor(uv_lo[near, 1].min() * h)) - 2, 0)
+        x1 = min(int(np.ceil(uv_hi[near, 0].max() * w)) + 2, w)
+        y1 = min(int(np.ceil(uv_hi[near, 1].max() * h)) + 2, h)
+        if x1 <= x0 or y1 <= y0:
+            return (0, 0, 0, 0)
+        return (x0, y0, x1 - x0, y1 - y0)
+
     def dab_paint(self, gm: GPUMesh, subset, buffers: list, brush: Brush, view: View, dab: Dab,
                   quick, projection: bool):
         """Accumulate one dab into a 7-texture stroke buffer (paint, erase or projection)."""
@@ -307,11 +343,15 @@ class Painter:
         self.gpu.bind(p, units)
         ctx = self.gpu.ctx
         self._begin_draw(self._fbo("stroke", buffers), buffers[0].size)
+        ctx.scissor = self._dab_scissor(gm, view, dab, buffers[0].size)
         ctx.enable(moderngl.BLEND)
         ctx.blend_equation = moderngl.FUNC_ADD
         ctx.blend_func = PAINT_BLEND
-        self.gpu.draw_quad(p) if view.uv_mapping is not None else gm.render(p, subset)
-        ctx.disable(moderngl.BLEND)
+        try:
+            self.gpu.draw_quad(p) if view.uv_mapping is not None else gm.render(p, subset)
+        finally:
+            ctx.disable(moderngl.BLEND)
+            ctx.scissor = None
 
     def dab_mask(self, gm: GPUMesh, subset, buffer, brush: Brush, view: View, dab: Dab, quick):
         """Accumulate one dab's coverage into a single-channel stroke buffer."""
@@ -322,11 +362,15 @@ class Painter:
         self.gpu.bind(p, units)
         ctx = self.gpu.ctx
         self._begin_draw(self._fbo("mstroke", [buffer]), buffer.size)
+        ctx.scissor = self._dab_scissor(gm, view, dab, buffer.size)
         ctx.enable(moderngl.BLEND)
         ctx.blend_equation = moderngl.FUNC_ADD
         ctx.blend_func = COVER_BLEND
-        self.gpu.draw_quad(p) if view.uv_mapping is not None else gm.render(p, subset)
-        ctx.disable(moderngl.BLEND)
+        try:
+            self.gpu.draw_quad(p) if view.uv_mapping is not None else gm.render(p, subset)
+        finally:
+            ctx.disable(moderngl.BLEND)
+            ctx.scissor = None
 
     def dab_sample(self, gm: GPUMesh, subset, targets: list, sources: list, brush: Brush, view: View,
                    dab: Dab, quick, offset_px):

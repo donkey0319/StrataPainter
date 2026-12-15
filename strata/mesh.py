@@ -85,7 +85,12 @@ class Mesh:
 
     @property
     def bounds(self):
-        return self.positions.min(0), self.positions.max(0)
+        # Mesh arrays are replaced, never edited in place, so identity is a valid cache key.
+        cached = self.__dict__.get("_bounds_cache")
+        if cached is None or cached[0] is not self.positions:
+            cached = (self.positions, self.positions.min(0), self.positions.max(0))
+            self.__dict__["_bounds_cache"] = cached
+        return cached[1].copy(), cached[2].copy()
 
     @property
     def radius(self) -> float:

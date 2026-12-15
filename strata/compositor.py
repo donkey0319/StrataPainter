@@ -279,10 +279,9 @@ class Compositor:
         self.anchors.clear()
 
     def _finish(self, normal_strength):
-        g = self.gpu
-        a = self.acc[self.cur]
-        for t in a:
-            g.dilate(t, self.bakes.cov, DILATE_ITERS)
+        # All layers are evaluated, so the other accumulator set is free until the
+        # next blend overwrites it: use it as the dilation ping-pong partner.
+        self.gpu.dilate_set(self.acc[self.cur], self.acc[1 - self.cur], self.bakes.cov, DILATE_ITERS)
         self.finish_normal(normal_strength)
 
     def finish_normal(self, normal_strength, edges=None):
