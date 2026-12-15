@@ -195,6 +195,9 @@ def persistence(d):
             d.key("Ctrl+S")
             wait_save(d)
             d.window("Project Save Failed")
+            require(
+                "not a folder" in a._save_failure[1], "Unclear save error message"
+            )
             d.click("OK", "Project Save Failed")
             require(
                 e.modified and a._save_failure is None, "Lost work after save error"

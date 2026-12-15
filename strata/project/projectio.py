@@ -495,6 +495,12 @@ def resolve_resources(meta, blobs, path, builtin_alphas=()):
 def atomic_write(path, meta, arrays, blobs=(), backups=0, progress=None):
     """Validate a sibling archive and replace only after complete durable write."""
     destination = Path(path).resolve()
+    for folder in destination.parents:
+        if folder.exists():
+            if not folder.is_dir():
+                raise NotADirectoryError(f"Cannot save inside '{folder.name}': it is a file, not a folder. "
+                                         "Choose another location with Save As.")
+            break
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix="." + destination.name + ".", suffix=".tmp", dir=destination.parent)
     try:
