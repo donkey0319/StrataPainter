@@ -17,7 +17,12 @@ class MeshRevisionUI:
         registry.add("file.reimport_mesh", "Reimport Mesh...", "File",
                      lambda: setattr(self, "open", True), [], self.app._has)
         registry.add("file.restore_mesh_checkpoint", "Restore Pre-reimport Project", "File",
-                     self.restore_checkpoint, [], lambda: bool(getattr(self.app.engine, "reimport_checkpoint", None)))
+                     self.restore_checkpoint, [], self._can_restore_checkpoint)
+
+    def _can_restore_checkpoint(self):
+        if not self.app.engine.reimport_checkpoint:
+            return "Commit a mesh revision first to create a pre-reimport checkpoint."
+        return True
 
     def restore_checkpoint(self):
         e = self.app.engine

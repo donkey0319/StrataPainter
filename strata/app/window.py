@@ -162,6 +162,7 @@ class App(ProjectActionsMixin, SubstanceAssetsMixin, LayerActionsMixin, ToolActi
         self._last_hit, self._resume = None, False
         self._last_uv_hit = None
         self.open_bake = self.open_close = False
+        self._close_after_frame = False
         self.open_quit, self._quit_ok, self._close_unsaved = False, False, False
         self._project_replacement = None
         self._save_failure = None
@@ -344,7 +345,7 @@ class App(ProjectActionsMixin, SubstanceAssetsMixin, LayerActionsMixin, ToolActi
         if self.pending:
             self.busy_overlay(ww, wh)
             self._pending_shown += 1
-        if not self.pending and self._save_job is None:
+        if not self.pending and self._save_job is None and not self._close_after_frame:
             self.shortcuts()
             if has_project:
                 try:
@@ -378,6 +379,10 @@ class App(ProjectActionsMixin, SubstanceAssetsMixin, LayerActionsMixin, ToolActi
             self.tiles_ui.finish_frame()
             if hasattr(self, "material_previews"):
                 self.material_previews.finish_frame()
+        # This frame's viewport and queued ImGui images still use project resources.
+        if self._close_after_frame:
+            self._close_after_frame = False
+            self._close_project()
 
     def _memory_failure(self, error):
         self.engine.cancel_stroke()

@@ -46,13 +46,7 @@ class ViewportOverlayMixin:
         dl.add_polyline(pts, col32(*ACCENT, 0.8), 1.5, int(imgui.ImDrawFlags_.closed))
         dl.pop_clip_rect()
 
-    def viewport_overlay(self, vp):
-        # Foreground guides must not draw over modal dialogs or quick-property popups.
-        if imgui.is_popup_open("", imgui.PopupFlags_.any_popup_id | imgui.PopupFlags_.any_popup_level):
-            return
-        s = self.ui_scale
-        x, y, w, h = vp
-        eng, r, b = self.engine, self.engine.renderer, self.engine.brush
+    def _viewport_guides(self, b):
         if b.tool == TOOL_PROJECTION and not self.poly_fill and b.proj_maps:
             self._image_overlay(next(iter(b.proj_maps.values())), "color", b.proj_xform, 0.55)
             self._image_overlay(next(iter(b.proj_maps.values())), "color", b.proj_xform, 0.55, self.uv_rect)
@@ -60,6 +54,16 @@ class ViewportOverlayMixin:
             self._image_overlay(b.stencil, "gray", b.stencil_xform, 0.35)
             self._image_overlay(b.stencil, "gray", b.stencil_xform, 0.35, self.uv_rect)
         self._draw_gizmo()
+
+    def viewport_overlay(self, vp):
+        s = self.ui_scale
+        x, y, w, h = vp
+        eng, r, b = self.engine, self.engine.renderer, self.engine.brush
+        # Keep submitting the controls that own the display popup. Only the
+        # foreground guides and hints would draw over an open popup.
+        popup_flags = imgui.PopupFlags_.any_popup_id | imgui.PopupFlags_.any_popup_level
+        if not imgui.is_popup_open("", popup_flags):
+            self._viewport_guides(b)
         if w < 200 * s or h < 80 * s:
             return
         imgui.set_next_window_pos(V2(x + 8 * s, y + 8 * s))
@@ -122,6 +126,8 @@ class ViewportOverlayMixin:
         if any(ts.tiles is not None for ts in self.engine.sets):
             imgui.text_disabled("3D tile preview: up to 512 px; authored/export resolution is unchanged.")
         imgui.end()
+        if imgui.is_popup_open("", popup_flags):
+            return
         ux, uy, uw, uh = self.uv_rect
         if uw > 1:
             fg = imgui.get_foreground_draw_list()

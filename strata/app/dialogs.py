@@ -88,7 +88,7 @@ class DialogsMixin:
                 imgui.close_current_popup()
             imgui.same_line()
             if imgui.button("Close", V2(100 * s, 0)):
-                self._close_project()
+                self._close_after_frame = True
                 imgui.close_current_popup()
             imgui.same_line()
             if imgui.button("Cancel", V2(100 * s, 0)) or imgui.is_key_pressed(imgui.Key.escape):
@@ -262,7 +262,7 @@ class DialogsMixin:
                     imgui.table_next_row()
                     imgui.table_next_column()
                     if imgui.selectable(f"{ts.name}##ts{ts.index}", self.spp_set == ts.index,
-                                        imgui.SelectableFlags_.span_all_columns)[0]:
+                                        imgui.SelectableFlags_.span_all_columns | imgui.SelectableFlags_.no_auto_close_popups)[0]:
                         self.spp_set = ts.index
                     imgui.table_next_column(); imgui.text(f"{ts.resolution}")
                     imgui.table_next_column(); imgui.text(f"{ts.layer_count}")
