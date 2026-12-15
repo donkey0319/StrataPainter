@@ -136,13 +136,14 @@ def check_ai_docs() -> None:
 
 def check_code_map() -> None:
     problems = []
-    text = (ROOT / "docs/README.md").read_text(encoding="utf-8", errors="replace")
-    for name in sorted(set(re.findall(r"`([\w/]+\.py)`", text))):
-        if name.startswith("tests/"):
-            continue
-        if (not (ROOT / "strata" / name).exists() and not (ROOT / name).exists()
-                and not any((ROOT / "strata").rglob(Path(name).name))):
-            problems.append(f"docs/README.md names {name}, not found under strata/")
+    for doc in ("docs/README.md", "docs/FEATURE_MAP.md", "docs/GOLDEN_FEATURE.md"):
+        text = (ROOT / doc).read_text(encoding="utf-8", errors="replace")
+        for name in sorted(set(re.findall(r"`([\w/]+\.py)`", text))):
+            if name.startswith("tests/"):
+                continue
+            if (not (ROOT / "strata" / name).exists() and not (ROOT / name).exists()
+                    and not any((ROOT / "strata").rglob(Path(name).name))):
+                problems.append(f"{doc} names {name}, not found under strata/")
     report("code map", problems)
 
 
