@@ -18,6 +18,7 @@ from strata.app.window import App
 from strata.app.common import NA
 from strata.ui.assistant import Conversation
 from strata.ai.auth import Account
+from strata.ai.desktop import Desktop
 from strata.ui.commands import Chord, _key_enum
 
 
@@ -125,6 +126,8 @@ class Driver:
         )
         self.stack.enter_context(patch("webbrowser.open", return_value=False))
         self.app = a = App(1600, 960)
+        self.desktop = Desktop(a, a.frame)
+        require(set(a.reg.cmds) <= set(self.desktop.ids()), "Missing desktop commands")
         glfw.swap_interval(0)
         a.pending = None
         a.new_res_idx = 0
@@ -350,7 +353,7 @@ class Driver:
     def command(self, cid):
         c = self.app.reg[cid]
         require(c.state()[0], f"{cid}: {c.state()[1]}")
-        require(self.app.reg.run(cid, self.app.msg), f"Command failed: {cid}")
+        require(self.desktop.execute(cid, {}), f"Command failed: {cid}")
         self.frames(4)
 
     @contextmanager

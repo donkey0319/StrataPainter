@@ -14,19 +14,27 @@ def add_parser(commands):
     parser.add_argument("input", nargs="?", help="tool name for schema, otherwise JSON or - for stdin")
     parser.add_argument("--provider", choices=("codex", "claude", "env"), default="codex",
                         help="Connect external session (default codex) or bridge environment")
+    add_output(parser)
+
+
+def add_output(parser):
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--get", help="Return one field of the last result, e.g. sets.0.name")
     output.add_argument("--quiet", action="store_true", help="Return only the completed step count")
-    output.add_argument("--png", type=Path, help="Write viewport to a new PNG file")
+    output.add_argument("--png", type=Path, help="Write capture to a new PNG file")
 
 
-def read_steps(action, raw, tools):
+def read_json(raw):
     if raw == "-":
         data = sys.stdin.buffer.read(1024**2 + 1)
         if len(data) > 1024**2:
             raise ValueError("Live input exceeds 1 MiB")
         raw = data.decode("utf-8-sig")
-    value = {} if raw is None else json.loads(raw)
+    return {} if raw is None else json.loads(raw)
+
+
+def read_steps(action, raw, tools):
+    value = read_json(raw)
     steps = value if action == "run" else [[action, value]]
     if not isinstance(steps, list) or not 1 <= len(steps) <= 64:
         raise ValueError('run expects 1..64 steps like [["inspect"],["layer_add",{"kind":"fill"}]]')
@@ -70,8 +78,12 @@ def execute(args):
         except Exception as error:
             raise RuntimeError(f"Step {index} ({call['name']}), {index-1} confirmed: {error}") from error
 
+    return output(args, reply, len(calls))
+
+
+def output(args, reply, count):
     if args.quiet:
-        return {"completed": len(calls)}
+        return {"completed": count}
     try:
         content = reply["content"][0]
         if args.png:
@@ -92,4 +104,4 @@ def execute(args):
                     raise ValueError(f"Invalid field {key!r}")
         return result
     except Exception as error:
-        raise RuntimeError(f"All {len(calls)} steps completed. Output failed: {error}") from error
+        raise RuntimeError(f"All {count} steps completed. Output failed: {error}") from error

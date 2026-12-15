@@ -80,6 +80,61 @@ allows discovery with Strata closed. Live calls read temporary credentials
 from that directory each time. Stop, project changes and normal exit revoke
 the credentials. Treat the session file as private.
 
+## Desktop CLI
+
+Run `python -m strata control start` in the source environment for a dedicated
+empty desktop. Leave it running and use another terminal for commands. Add
+`--session NAME` to both sides for separate windows. **Only start this mode
+for trusted agents.** It grants local clients with the session file full
+desktop control, including file reads, saves, exports, settings, project
+changes and app input. It stays enabled across projects until the window
+exits. Keep `~/.strata/control/NAME/session.json` private. Normal launch and
+the scoped assistant connections below do not enable this server.
+
+```powershell
+python -m strata control project.new "mesh=Rounded Cube" resolution=512
+python -m strata control find projection
+python -m strata control schema engine.set_projection
+'["layer.add_fill",["set",{"name":"Steel","metal":1,"rough":0.3}],"layer.mask_white"]' | python -m strata control run - --quiet
+python -m strata control stack
+python -m strata control state --get layer
+python -m strata control camera axis=+z
+python -m strata control preview channel=roughness size=256 --png rough.png
+python -m strata control project.save path=steel.strata
+python -m strata control file.quit
+```
+
+Use `list PREFIX`, `find WORD`, `schema ID` and `catalog key=...` for targeted
+discovery. All registered commands use their original IDs, shortcuts and
+enabled checks. Disabled placeholders report their reason. Native actions
+take `key=value` pairs (JSON values or bare strings), a JSON object or
+`-` for UTF-8 stdin. Relative app paths use the host working directory.
+Use absolute paths when the client runs elsewhere.
+
+| Goal | Actions |
+|---|---|
+| Project and assets | `project.new/load/close/save/import/reimport`, `asset.list/register/import/apply/save`, `mesh.export`, `bake`. Reimport stages a report unless `commit=true`. Save changes before replacement or explicitly pass `discard=true`. |
+| Edit | `stack ids=true`, `layer.info`, `layer.multi`, `set`, `properties`, `material.fill`, `effect.add`, `engine.*`. Layer arguments take active-set persistent IDs or `selected`. Use `layer.select pid=...` across sets. Effect arguments use effect IDs. |
+| Paint | `brush`, `camera`, `display`, `uv`, `pick`, `fill`, `stroke`, `tiles.paint`. Stroke points are `[x,y,pressure?]` with optional null breaks. View coordinates use 0..1 from top left. Use `space=uv` for UV points. Native engine pixel arguments use bottom left. |
+| Inspect or deliver | `state`, `read`, `inspect`, `textures.plan`, `textures.export`, `delivery.glb`, `delivery.blender`. Use `--png NEW_FILE` with `viewport` for 3D, `preview` for a single-tile channel or `ui.screen` for the entire app, including visible chat. |
+
+`run` accepts up to 64 action IDs or `[ID, arguments]` pairs. It checks names
+and signatures first and returns only the last result. Use `--get field.0`
+or `--quiet` to limit output. Execution stops on error. Completed operations
+remain undoable individually where supported. For one reversible property
+edit use `transaction` with `edits` containing `properties` argument objects.
+Other clients and user edits can interleave. Inspect state before retrying.
+
+For panel-only controls, `ui.items query=... window=...` returns visible
+`[label,window,x,y]` rows. Use `ui.click label=...` or `ui.input` with an
+`events` array of `["click",x,y,button]`, `["move",x,y]`, `["button",0,true]`,
+`["wheel",dx,dy]`, `["key","Ctrl+Z"]`, `["hold","Alt",true]`, `["text","..."]`
+or `["frame"]`. Positions are logical window pixels from top left. Held
+input releases at request end. For synchronous file pickers supply `paths`
+with the triggering command or input. Registry and UI success means dispatch.
+Check `state` for queued work, status and results. Prefer direct project and
+export actions to avoid dialogs. OS windows and provider login are external.
+
 ## Live CLI
 
 External shell agents can use the shared project after **Connect external**.

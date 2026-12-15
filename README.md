@@ -344,7 +344,12 @@ agent once when prompted. Click Connect again for each project you want to
 share. **Stop** ends access. Other agents can use **Settings > Copy external
 MCP connection**.
 
-External shell agents can use the shared project through
+For **full desktop control** from a trusted shell, launch a dedicated window
+with `python -m strata control start`. In a second terminal, run
+`python -m strata control find layer`. This mode allows file access and project
+replacement. See [desktop CLI](docs/AI_ASSISTANT.md#desktop-cli).
+
+External shell agents can also use the shared project through
 `python -m strata live list` and `python -m strata live inspect --get selected_layer`.
 See [live CLI examples](docs/AI_ASSISTANT.md#live-cli) for multi-step edits and compact output.
 Chat history stays in local Strata settings, separate from portable projects.

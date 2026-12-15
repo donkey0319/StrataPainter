@@ -25,6 +25,13 @@ def catalog(d):
             with d.case("disabled-" + cid):
                 require(not a.reg.run(cid), "Disabled action executed")
                 require(command.state()[1], f"No disabled reason for {cid}")
+                require(not d.desktop.schema(cid)["enabled"], f"{cid} CLI state")
+                try:
+                    d.desktop.execute(cid, {})
+                except ValueError as error:
+                    require(str(error) == command.state()[1], f"{cid} CLI reason")
+                else:
+                    raise AssertionError(f"Disabled CLI action executed: {cid}")
     utilities(d)
     dialogs(d)
     d.command("layer.add_fill")

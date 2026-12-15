@@ -74,9 +74,9 @@ class Bridge:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True, name="strata-ai-bridge")
         self.thread.start()
 
-    def tick(self):
+    def tick(self, limit=4):
         """Called by the UI before drawing, outside an active artist gesture."""
-        for _ in range(4):
+        for _ in range(limit):
             try:
                 request = self.pending.get_nowait()
             except queue.Empty:

@@ -48,6 +48,8 @@ def main(argv=None):
     commands=parser.add_subparsers(dest="command",required=True)
     from .ai.live import add_parser,execute
     add_parser(commands)
+    from .ai.control import add_control,control
+    add_control(commands)
     commands.add_parser("commands",help="List built-in/explicit extension signatures")
     commands.add_parser("capabilities",help="Probe optional render/particle packages without creating GL")
     batch=commands.add_parser("batch",help="Execute a versioned JSON job");batch.add_argument("job")
@@ -55,9 +57,10 @@ def main(argv=None):
     render.add_argument("bundle");render.add_argument("output");render.add_argument("--size",type=int,default=512);render.add_argument("--samples",type=int,default=32);render.add_argument("--backend",default="blender_cycles")
     args=parser.parse_args(argv)
     try:
-        if args.command=="live":
-            if args.extension:raise ValueError("Live commands do not load extensions")
-            print(json.dumps(execute(args),separators=(",",":"),allow_nan=False))
+        if args.command in ("live","control"):
+            if args.extension:raise ValueError("Desktop clients do not load extensions")
+            result=control(args) if args.command=="control" else execute(args)
+            print(json.dumps(result,separators=(",",":"),allow_nan=False))
             return 0
         registry=builtins()
         for module in args.extension:
