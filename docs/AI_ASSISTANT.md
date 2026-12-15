@@ -6,7 +6,34 @@ This integration uses the Python source installation; frozen builds are not
 qualified and reject embedded-agent/MCP startup with an explanatory message.
 No extra Python dependencies or model training are required.
 
-## Connect an agent
+## Use an external chat
+
+1. Open a project and choose **Window > AI Assistant**.
+2. Select your installed, signed-in **Codex** or **Claude Code** agent.
+3. Click **Connect external Codex** or **Connect external Claude Code**.
+   Restart the external agent once if prompted. In its chat, ask
+   “Inspect my Strata project and describe the current layers.”
+
+The button registers a user-wide MCP server named `strata` through the CLI.
+Any chat using that registration can inspect and edit the shared project.
+Requested project data and renders may go to the provider. File output starts
+disabled. **Stop** ends sharing. After opening another project or restarting
+Strata, click Connect again. Only share one project per agent at a time.
+The panel indicates when sharing is enabled, even if the agent is idle.
+
+Strata checks PATH, the home folder's `.local/bin`, and the Windows Codex
+desktop package. If needed, set **Connection > Executable**. If you already
+configured a different `strata` server, remove or rename it in your agent's
+settings before connecting. To uninstall, stop sharing and remove the
+`strata` server there. Repeat setup if the Python or source location changes.
+
+The registration contains the interpreter and adapter paths and the location
+of a per-agent directory under `~/.strata/ai_external/`. A cached tool list
+allows discovery with Strata closed. Live calls read temporary credentials
+from that directory each time. Stop, project changes and normal exit revoke
+the credentials. Treat the session file as private.
+
+## Use the built-in chat
 
 Select **Codex** or **Claude Code**. Install the corresponding native CLI and sign
 in using its own supported login flow (`codex login`, or run `claude`). Under
@@ -79,7 +106,7 @@ busy operation is active. Switching/closing projects revokes the old connection,
 cancels its queue, and loads the corresponding local history. Agents should inspect
 again at each new request; users can change the document between tool calls.
 
-## External agents and other products
+## Manual setup for other products
 
 Under **Connection**, press **Copy external MCP connection**. Add that JSON to the
 external agent's MCP server settings, using its documented configuration format.

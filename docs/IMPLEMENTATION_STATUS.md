@@ -902,6 +902,15 @@ were weakened, and no release/build/publication was performed.
 
 ## T22 live AI assistant extension — November 2, 2026
 
+December 14 follow-up — External Codex and Claude Code setup now uses a
+Connect button with persistent CLI registration and explicit per-project access.
+Windows checks covered native detection without agent PATH entries, isolated
+registration and reuse with both installed CLIs, an ImGui button click,
+15-tool discovery while disconnected, and live stdio inspection against a
+test document through the UI bridge. Stop, late setup completion, project
+replacement, UI recreation and conflicting Codex registration were checked.
+This follow-up did not run paid model turns or a packaged build.
+
 Added **Window > AI Assistant** as a dockable tab beside Properties, preserving
 existing saved layouts. Installed Codex and Claude Code agents stream chat and
 operate the live project through 15 shared native tools. Agents receive a concise

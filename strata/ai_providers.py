@@ -18,6 +18,29 @@ def hidden_process_options():
     return {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 
 
+def find_agent(executable):
+    """Resolve native installations even when launched without a terminal's PATH."""
+    found = shutil.which(executable)
+    if executable not in ("codex", "claude") or (found and os.name != "nt"):
+        return found
+    filename = executable + (".exe" if os.name == "nt" else "")
+    native = shutil.which(filename) or shutil.which(str(Path.home() / ".local" / "bin" / filename))
+    if native:
+        return native
+    if os.name == "nt" and executable == "codex":
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        try:
+            package = subprocess.run(
+                [str(powershell), "-NoProfile", "-NonInteractive", "-Command",
+                 "(Get-AppxPackage OpenAI.Codex).InstallLocation"],
+                capture_output=True, text=True, timeout=8, **hidden_process_options())
+            if not package.returncode and package.stdout.strip():
+                return shutil.which(str(Path(package.stdout.strip()) / "app/resources/codex.exe"))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return found
+
+
 class AgentRun:
     """One streamed turn; UI consumes events, never waits for the agent process."""
     def __init__(self, provider, executable, model, prompt, bridge, session=None, workspace=None):
@@ -61,7 +84,7 @@ class AgentRun:
 
     def run(self):
         try:
-            executable = shutil.which(self.executable)
+            executable = find_agent(self.executable)
             if not executable:
                 raise RuntimeError(f"Cannot find {self.executable}. Install/sign in to {self.provider}, or set its executable path in Connection.")
             if sys.platform == "win32" and Path(executable).suffix.lower() in (".cmd", ".bat"):

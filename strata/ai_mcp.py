@@ -7,18 +7,30 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
 
-def rpc(method, params):
-    url = os.environ.get("STRATA_BRIDGE_URL", "")
+def rpc(method, params, live=None):
+    if live is None:
+        url = os.environ.get("STRATA_BRIDGE_URL", "")
+        token = os.environ.get("STRATA_BRIDGE_TOKEN", "")
+    else:
+        # Clients may discover tools before Strata starts and keep stdio open
+        # across projects. Never cache credentials between calls.
+        if method == "tools/list":
+            return json.loads((live / "tools.json").read_text(encoding="utf-8"))
+        try:
+            session = json.loads((live / "session.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise RuntimeError("Open a project in Strata Painter and click Connect in Window > AI Assistant.")
+        url, token = session["url"], session["token"]
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or parsed.path != "/rpc":
         raise ValueError("Start a Strata AI connection and supply its loopback URL")
-    token = os.environ.get("STRATA_BRIDGE_TOKEN", "")
     if not token:
         raise ValueError("Missing Strata connection token")
     request = urllib.request.Request(url, json.dumps({"method": method, "params": params}).encode(),
@@ -28,8 +40,13 @@ def rpc(method, params):
         def redirect_request(self, *args, **kwargs):
             return None
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open(request, timeout=125) as response:
-        result = json.load(response)
+    try:
+        with opener.open(request, timeout=125) as response:
+            result = json.load(response)
+    except urllib.error.URLError:
+        if live is None:
+            raise
+        raise RuntimeError("Strata is unavailable. Check AI Assistant before retrying the operation.")
     if "error" in result:
         raise RuntimeError(result["error"])
     return result["result"]
@@ -66,11 +83,12 @@ def handle(message, transport=rpc):
 
 
 def main():
+    live = Path(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--live" else None
     for line in sys.stdin:
         try:
             if len(line) > 2 * 1024 * 1024:
                 raise ValueError("MCP request too large")
-            response = handle(json.loads(line))
+            response = handle(json.loads(line), lambda method, params: rpc(method, params, live))
         except (ValueError, TypeError):
             response = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid JSON request"}}
         if response is not None:

@@ -330,7 +330,11 @@ and describe the changes you want. The agent can inspect the live project, edit
 native layers/materials/masks, paint UV paths, and check a fresh viewport image.
 Saving/exporting has an explicit panel toggle; edits use native undo.
 
-Other agents can connect through **Connection > Copy external MCP connection**.
+To use your own chat window, select **Codex** or **Claude Code** and click
+**Connect external Codex** or **Connect external Claude Code**. Restart the
+agent once when prompted. Click Connect again for each project you want to
+share. **Stop** ends access. Other agents can use **Connection > Copy external
+MCP connection**.
 Chat history stays in local Strata settings, separate from portable projects.
 Source installations are supported; frozen integration is not yet qualified.
 See [setup, tools, privacy and limits](docs/AI_ASSISTANT.md).

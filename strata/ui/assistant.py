@@ -8,9 +8,11 @@ import json
 from pathlib import Path
 import queue
 import sys
+import threading
 
 from imgui_bundle import imgui
 
+from .. import ai_connect
 from ..ai_bridge import Bridge
 from ..ai_providers import AgentRun
 from ..ai_tools import StrataTools
@@ -22,6 +24,8 @@ class AssistantUI:
         self.app = app
         self.history_dir = Path(config_dir) / "ai_history"
         self.workspace_dir = Path(config_dir) / "ai_workspaces"
+        self.external_dir = Path(config_dir) / "ai_external"
+        self.connecting = self.external = None
         settings = app.settings.get("ai", {})
         self.provider = settings.get("provider", "Codex")
         if self.provider not in ("Codex", "Claude Code"):
@@ -76,8 +80,46 @@ class AssistantUI:
             self.bridge = Bridge(self.tools, self.log)
         return self.bridge
 
+    def connect_external(self):
+        provider, executable = self.provider, self.paths[self.provider]
+        directory = self.external_dir / ("codex" if provider == "Codex" else "claude")
+        results = queue.SimpleQueue()
+        self.connecting = results
+        self.status = f"Setting up {provider}..."
+
+        def setup():
+            try:
+                added = ai_connect.register(provider, executable, directory)
+                results.put((provider, directory, added))
+            except Exception as error:
+                results.put(str(error))
+
+        threading.Thread(target=setup, daemon=True, name="strata-ai-connect").start()
+
+    def poll_connection(self):
+        if self.connecting is None or self.connecting.empty():
+            return
+        result = self.connecting.get()
+        self.connecting = None
+        if isinstance(result, str):
+            self.status = result
+            return
+        provider, directory, added = result
+        try:
+            ai_connect.publish(directory, self.connection())
+        except OSError as error:
+            self.status = f"Could not share this project: {error}"
+            return
+        self.external = provider, directory
+        start = f"Restart {provider} once. " if added else ""
+        self.status = start + f'In {provider}, ask "Inspect my Strata project."'
+
     def stop(self):
         self.questions = []
+        self.connecting = None  # Discard late setup results after Stop or project changes.
+        if self.external:
+            ai_connect.revoke(self.external[1], self.bridge)
+            self.external = None
         if self.run:
             self.run.stop()
         if self.bridge:
@@ -116,6 +158,7 @@ class AssistantUI:
                 except (OSError, ValueError, TypeError, KeyError, AttributeError):
                     pass
                 self.scroll = True
+        self.poll_connection()
         # Never commit an artist's half-finished slider gesture or brush stroke.
         gesture = (e.edit_active or e._stroke is not None or e._tile_stroke is not None
                    or getattr(self.app, "drag", None) is not None or self.app.pending
@@ -219,10 +262,18 @@ class AssistantUI:
             self.status = str(error)
 
     def draw(self):
-        busy = self.run is not None
+        busy = self.run is not None or self.connecting is not None
         imgui.begin_disabled(busy)
         _, index = imgui.combo("Agent", 0 if self.provider == "Codex" else 1, ["Codex", "Claude Code"])
         self.provider = ["Codex", "Claude Code"][index]
+        if self.external:
+            imgui.text_wrapped(f"Sharing with {self.external[0]}. Stop ends access.")
+        else:
+            imgui.begin_disabled(self.document is None)
+            if imgui.button(f"Connect external {self.provider}"):
+                self.connect_external()
+            imgui.end_disabled()
+            imgui.text_wrapped("Adds Strata to your agent's settings and allows it to view and edit this project. Skip for built-in chat.")
         if imgui.collapsing_header("Connection"):
             _, self.paths[self.provider] = imgui.input_text("Executable", self.paths[self.provider])
             _, self.model = imgui.input_text("Model (optional)", self.model)
