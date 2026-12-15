@@ -85,7 +85,7 @@ class TileStroke:
             st.last, st.last_px, st.carry = None, None, 0.
             return
         start, sample_start = len(st.recorded_dabs), len(st.recorded_samples)
-        (st.start if st.last is None else st.feed)(surface)
+        st.feed(surface, e._sample_stroke)
         records = st.recorded_dabs[start:]
         validate_operation(dict(self.operation, dabs=records, samples=st.recorded_samples[sample_start:]))
         if not records:

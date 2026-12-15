@@ -2163,6 +2163,21 @@ class Engine:
             if any(layer is owner or any(effect is owner for effect in layer.mask_effects) for layer in self._walk(ts.layers)):
                 ts.paint_dirty = True
 
+    def _sample_stroke(self, view, pixel, pressure):
+        if view.uv_mapping is not None:
+            info = self.pick_uv(view.uv_mapping.uv(pixel))
+        else:
+            info = self.renderer.read_pick_info(*pixel)
+            if info is not None and self._set_of_tri(info["tri"]) != self.active:
+                return None
+        return None if info is None else self._surface(info["pos"], pressure, info)
+
+    def break_stroke_path(self):
+        tile = getattr(self, "_tile_stroke", None)
+        stroke = tile.recorder if tile is not None else self._stroke
+        if stroke is not None:
+            stroke.break_path()
+
     def stroke_to(self, hit, pressure=1.0, info=None):
         if getattr(self, "_tile_stroke", None) is not None:
             try:
@@ -2178,7 +2193,7 @@ class Engine:
         if self._stroke.view.uv_mapping is not None:
             raise ValueError("Use stroke_uv_to for a UV stroke")
         self._stroke.view = self._view()
-        self._stroke.feed(self._surface(hit, pressure, info))
+        self._stroke.feed(self._surface(hit, pressure, info), self._sample_stroke)
         self._mark_stroke_dirty()
 
     def end_stroke(self):
@@ -2264,7 +2279,7 @@ class Engine:
             self._stroke.last_px = None
             self._stroke.carry = 0.
             return
-        self._stroke.feed(self._surface(info["pos"], pressure, info))
+        self._stroke.feed(self._surface(info["pos"], pressure, info), self._sample_stroke)
         self._mark_stroke_dirty()
 
     def _finish_stroke(self, apply_only=False):

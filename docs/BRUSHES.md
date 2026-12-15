@@ -9,6 +9,17 @@ normalized object coordinates, and radial count. Search the Properties panel to
 isolate controls. Brush controls are session settings, saved with the project;
 they do not add document undo steps. Each resulting stroke is one undo action.
 
+Fast drags in 3D and UV views sample the path between frames when movement
+exceeds three brush diameters with Lazy Mouse off. Intermediate samples follow
+the visible surface and interpolate pressure. A sample on empty space or another
+texture set interrupts the path. Both views include the release position.
+Unobserved curves between input positions are approximated by straight segments.
+
+Local GPU regression on an RTX 4050 used an 8-pixel brush at 15% spacing with
+only two input positions. The 172-pixel 3D drag and 237-pixel UV drag produced
+continuous painted centerlines on a sphere. Undo/redo, reentry, synthetic
+pressure, simulated mouse release and tiled stroke generation also passed.
+
 Projection has independent load/clear controls for all seven channels. Loading
 validates the image before assignment and enables its channel; clearing affects
 only that slot. Use the Material (brush) channel toggles to disable a projected

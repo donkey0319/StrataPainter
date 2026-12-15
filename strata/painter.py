@@ -514,12 +514,46 @@ class Stroke:
         self.last = s
         self._dab(s, None)
 
-    def feed(self, s: Surface):
-        self._record_sample(s, "feed")
+    def break_path(self):
+        if self.last is not None:
+            self.recorded_samples.append({"event": "break", "seconds": time.monotonic() - self.started_at})
+        self.last, self.last_px, self.carry = None, None, 0.
+
+    def feed(self, s: Surface, sample_at=None):
+        if sample_at is not None and self.last is not None and self.brush.lazy <= 0:
+            # Finish pick-buffer reads before submitting more GPU draws.
+            for mid in self._intermediate_samples(s, sample_at):
+                if mid is None:
+                    self.break_path()
+                else:
+                    self._advance(mid, True)
+        self._advance(s, sample_at is not None)
+
+    def _intermediate_samples(self, s, sample_at):
+        # Sparse live input can span many brush widths. Follow the visible
+        # surface between frames instead of drawing a chord through the mesh.
+        last = self.last
+        r = self._radius(s.pos, s.tri, s.pressure)
+        if np.linalg.norm(s.pos - last.pos) <= 6 * r:
+            return ()
+        a, b = self.view.project(last.pos), self.view.project(s.pos)
+        if a is None or b is None:
+            return (None,)
+        stride = np.clip(r / max(self.view.wpp(s.pos), 1e-12), 1., 8.)
+        count = min(4096, math.ceil(np.linalg.norm(b - a) / stride))
+        samples = []
+        for i in range(1, count):
+            f = i / count
+            samples.append(sample_at(self.view, a + (b - a) * f,
+                                     last.pressure + (s.pressure - last.pressure) * f))
+        return samples
+
+    def _advance(self, s, live):
         b = self.brush
         if self.last is None:
             self.start(s)
             return
+        self._record_sample(s, "feed")
         if b.lazy > 0:
             lazy_w = b.lazy * self.view.wpp(s.pos)
             d = float(np.linalg.norm(s.pos - self.lazy))
@@ -532,11 +566,18 @@ class Stroke:
         dist = float(np.linalg.norm(seg))
         r = self._radius(s.pos, s.tri, s.pressure)
         step = max(b.spacing * r * 2, 1e-6)
-        if dist > r * 6 and b.lazy <= 0:      # jumped across the model: restart instead of streaking
-            self.last, self.carry = s, 0.0
-            self._dab(s, None)
+        # Adjacent pick pixels can still jump between foreground and background.
+        limit = 6 * r
+        if live:
+            pixel = self.view.wpp(s.pos)
+            limit = max(limit, 4 * pixel)
+            # Zero tablet pressure must not generate thousands of invisible dabs.
+            step = max(step, .02 * pixel)
+        if dist > limit and b.lazy <= 0 and (not live or self.view.uv_mapping is None):
+            self.break_path()
+            self.start(s)
             return
-        t = step - self.carry
+        t = max(0., step - self.carry)
         while t <= dist:
             f = t / max(dist, 1e-12)
             q = Surface(last.pos + seg * f, normalize(last.nrm * (1 - f) + s.nrm * f),

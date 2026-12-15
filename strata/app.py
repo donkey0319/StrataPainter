@@ -1593,9 +1593,9 @@ class App:
         if vw > 1 and vh > 1:
             rect = (int(vx * sx), int((wh - vy - vh) * sy), int(vw * sx), int(vh * sy))
             self.engine.update_view(rect[2], rect[3])
-            if self.drag == "paint":      # stroke follows the cursor every frame
-                self._paint_at_cursor()
             self.cursor = self._pick_cursor() if self.drag in (None, "paint") else None
+            if self.drag == "paint":
+                self._paint_at_cursor(self.cursor)
             self.ctx.screen.use()
             self._render_3d(rect, self.cursor if self._cursor_visible() else None)
         ux, uy, uw, uh = self.uv_rect
@@ -4235,17 +4235,18 @@ class App:
         return (self.cursor is not None and not imgui.get_io().key_alt and self._gizmo_hover_axis is None
                 and not self.material_ui.transform_tool)
 
-    def _paint_at_cursor(self):
-        hit = self.engine.pick(*self._mouse_vp())
-        if hit is not None:
-            try:
-                self.engine.stroke_to(hit[0], pressure=self.tablet.pressure)
-            except (ValueError, OSError) as error:
-                self.engine.cancel_stroke()
-                self.drag = None
-                self.msg("3D stroke failed: " + str(error))
-                return
-            self._last_hit = hit[0]
+    def _paint_at_cursor(self, hit):
+        if hit is None:
+            self.engine.break_stroke_path()
+            return
+        try:
+            self.engine.stroke_to(hit[0], pressure=self.tablet.pressure)
+        except (ValueError, OSError) as error:
+            self.engine.cancel_stroke()
+            self.drag = None
+            self.msg("3D stroke failed: " + str(error))
+            return
+        self._last_hit = hit[0]
 
     def _begin_paint(self):
         eng, b = self.engine, self.engine.brush
@@ -4295,7 +4296,9 @@ class App:
         for k in range(1, n + 1):
             t = k / n
             hit = eng.pick(p0[0] + dx * t, p0[1] + dy * t)
-            if hit is not None:
+            if hit is None or eng._set_of_tri(eng._last_pick["tri"]) != eng.active:
+                eng.break_stroke_path()
+            else:
                 eng.stroke_to(hit[0], pressure=self.tablet.pressure)
                 self._last_hit = hit[0]
         if end:
@@ -4619,6 +4622,8 @@ class App:
                 if d in ("paint", "uvpaint"):
                     if d == "uvpaint":
                         self._paint_uv_at_cursor()
+                    else:
+                        self._paint_at_cursor(self._pick_cursor())
                     eng.end_stroke()
                 if d in ("st_rot", "st_move", "st_zoom"):
                     self._image_view = None
