@@ -6,11 +6,27 @@ This integration uses the Python source installation; frozen builds are not
 qualified and reject embedded-agent/MCP startup with an explanatory message.
 No extra Python dependencies or model training are required.
 
+## Chat with multiple agents
+
+Choose **+ Agent** to open Codex or Claude Code, including another tab for the
+same provider. Press **Enter** to send or **Ctrl+Enter** for a line break.
+Right-click a message to copy it. Hover over an action count to see tool names.
+
+Each tab has its own conversation, draft, model, file permissions and Stop
+control. Tabs can work in parallel on the **same live project**. Edits from
+different tabs can interleave. The marks `...`, `*` and `!` indicate work in
+progress, unread activity and a question, respectively.
+
+Closing a tab stops that agent. Adding the same agent again reopens the
+first vacant numbered conversation. Use **Settings > New chat** to clear
+its history. Open tabs return on startup. Drafts last until you close the
+tab, change projects or quit.
+
 ## Use an external chat
 
 1. Open a project and choose **Window > AI Assistant**.
 2. Select your installed, signed-in **Codex** or **Claude Code** agent.
-3. Click **Connect external Codex** or **Connect external Claude Code**.
+3. Click **Connect external** in that tab.
    Restart the external agent once if prompted. In its chat, ask
    “Inspect my Strata project and describe the current layers.”
 
@@ -18,11 +34,11 @@ The button registers a user-wide MCP server named `strata` through the CLI.
 Any chat using that registration can inspect and edit the shared project.
 Requested project data and renders may go to the provider. File output starts
 disabled. **Stop** ends sharing. After opening another project or restarting
-Strata, click Connect again. Only share one project per agent at a time.
+Strata, click Connect again. Only one tab per provider can use automatic external sharing at a time.
 The panel indicates when sharing is enabled, even if the agent is idle.
 
 Strata checks PATH, the home folder's `.local/bin`, and the Windows Codex
-desktop package. If needed, set **Connection > Executable**. If you already
+desktop package. If needed, set **Settings > Executable**. If you already
 configured a different `strata` server, remove or rename it in your agent's
 settings before connecting. To uninstall, stop sharing and remove the
 `strata` server there. Repeat setup if the Python or source location changes.
@@ -37,7 +53,7 @@ the credentials. Treat the session file as private.
 
 Select **Codex** or **Claude Code**. Install the corresponding native CLI and sign
 in using its own supported login flow (`codex login`, or run `claude`). Under
-**Connection**, set the executable's full path if it is not on PATH. Windows
+**Settings**, set the executable's full path if it is not on PATH. Windows
 requires a native `.exe`, rather than a `.cmd`/`.bat` wrapper. Leave Model blank
 to use the agent's default, or enter a model available to that account.
 
@@ -61,7 +77,7 @@ Codex user-input/tool-permission questions appear in the panel; unsupported
 shell/file approval interactions are declined and reported there.
 
 Messages, requested project details and viewport images are sent to the selected
-provider. The panel retains at most 100 messages locally, with bounded per-message
+provider. Each tab retains at most 100 messages locally, with bounded per-message
 text and a 4 MiB serialized history limit. Older entries are discarded as needed.
 History and provider session IDs live under `~/.strata/ai_history/`, keyed by the
 project's persistent texture-set IDs. Portable save/reopen retains those IDs;
@@ -69,7 +85,7 @@ a newly created project starts a separate conversation. The agent service/CLI
 can also retain its own conversation history according to its configuration.
 Stable per-project working directories live under `~/.strata/ai_workspaces/`;
 these keep CLI conversation resume independent of the source and asset folders.
-**New chat** clears Strata's conversation and resume references for this project;
+**Settings > New chat** clears the tab's conversation and resume references for this project;
 it does not delete provider-side history. History is separate from `.strata`
 archives and is not included in portable delivery.
 
@@ -88,15 +104,15 @@ parameters. `strata_guide(topic="catalog")` returns available presets and the
 agent-supported effect parameter schemas. The broader engine documentation may
 describe operations that have not yet been exposed as agent tools.
 
-File output starts disabled when opening or switching projects. Enable **Allow saving
+File output starts disabled when opening or switching projects. Enable **Settings > Allow saving
 and export** when the agent should write files. A successful project save becomes
 the desktop's current save destination. Other source import, project replacement,
 arbitrary Python execution and automatic extension loading are not tool actions.
 
-**Stop** disconnects the local bridge, terminates the embedded agent process tree,
+**Stop** disconnects the current tab's bridge, terminates its agent process tree,
 and cancels queued operations. It also disconnects external agents using the
 copied connection. Operations already completed remain in native history.
-**Undo last edit** first stops the connection, then undoes one native operation.
+The **Undo** arrow stops all tabs and undoes the latest native project operation.
 A whole natural-language request can contain several undo steps; there is no
 whole-request atomic rollback. Bake/render/native save operations already running
 on the graphics thread finish before the UI can handle Stop.
@@ -108,7 +124,7 @@ again at each new request; users can change the document between tool calls.
 
 ## Manual setup for other products
 
-Under **Connection**, press **Copy external MCP connection**. Add that JSON to the
+Under **Settings**, press **Copy external MCP connection**. Add that JSON to the
 external agent's MCP server settings, using its documented configuration format.
 The JSON contains the current interpreter, stdio adapter path and ephemeral
 loopback connection credentials. Keep Strata open and treat the copied connection

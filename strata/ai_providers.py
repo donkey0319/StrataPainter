@@ -86,7 +86,7 @@ class AgentRun:
         try:
             executable = find_agent(self.executable)
             if not executable:
-                raise RuntimeError(f"Cannot find {self.executable}. Install/sign in to {self.provider}, or set its executable path in Connection.")
+                raise RuntimeError(f"Cannot find {self.executable}. Install/sign in to {self.provider}, or set its executable path in Settings.")
             if sys.platform == "win32" and Path(executable).suffix.lower() in (".cmd", ".bat"):
                 raise RuntimeError("Choose the native agent .exe, not a .cmd/.bat wrapper")
             if getattr(sys, "frozen", False):

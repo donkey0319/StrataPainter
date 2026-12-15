@@ -324,15 +324,15 @@ HDF5/HBO/Qt readers, layer-stack converter, stroke replay, asset library).
 ## AI Assistant
 
 **Window > AI Assistant** opens a dockable chat with your installed **Codex** or
-**Claude Code** agent. Sign in through the agent's CLI, choose it in the panel,
+**Claude Code** agent. Sign in through the agent's CLI, open a tab with **+ Agent**,
 and describe the changes you want. The agent can inspect the live project, edit
 native layers/materials/masks, paint UV paths, and check a fresh viewport image.
 Saving/exporting has an explicit panel toggle; edits use native undo.
 
 To use your own chat window, select **Codex** or **Claude Code** and click
-**Connect external Codex** or **Connect external Claude Code**. Restart the
+**Connect external**. Restart the
 agent once when prompted. Click Connect again for each project you want to
-share. **Stop** ends access. Other agents can use **Connection > Copy external
+share. **Stop** ends access. Other agents can use **Settings > Copy external
 MCP connection**.
 Chat history stays in local Strata settings, separate from portable projects.
 Source installations are supported; frozen integration is not yet qualified.

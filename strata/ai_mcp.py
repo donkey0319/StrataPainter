@@ -1,7 +1,7 @@
 """Minimal stdio MCP adapter for a running Strata UI. No GPU/UI imports.
 
 Run with the project's Python: python -m strata.ai_mcp
-STRATA_BRIDGE_URL and STRATA_BRIDGE_TOKEN come from AI Assistant > Connection.
+STRATA_BRIDGE_URL and STRATA_BRIDGE_TOKEN come from AI Assistant > Settings.
 """
 from __future__ import annotations
 

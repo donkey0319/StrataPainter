@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+from itertools import groupby
 import json
 from pathlib import Path
 import queue
@@ -16,45 +17,41 @@ from .. import ai_connect
 from ..ai_bridge import Bridge
 from ..ai_providers import AgentRun
 from ..ai_tools import StrataTools
-from .theme import V2
+from .theme import ICON, V2, V4, col32
 
 
-class AssistantUI:
-    def __init__(self, app, config_dir):
+class Conversation:
+    def __init__(self, app, config_dir, provider, number, paths, model, legacy):
+        self.provider, self.number = provider, number
+        self.label = provider if number == 1 else f"{provider} {number}"
+        self.key = provider.split()[0].lower() + str(number)
+        self.paths, self.model = paths, model
+        self.unread = self.manual = self.reading = False
         self.app = app
         self.history_dir = Path(config_dir) / "ai_history"
         self.workspace_dir = Path(config_dir) / "ai_workspaces"
         self.external_dir = Path(config_dir) / "ai_external"
         self.connecting = self.external = None
-        settings = app.settings.get("ai", {})
-        self.provider = settings.get("provider", "Codex")
-        if self.provider not in ("Codex", "Claude Code"):
-            self.provider = "Codex"
-        self.paths = {"Codex": settings.get("codex", "codex"), "Claude Code": settings.get("claude", "claude")}
-        self.model = settings.get("model", "")
+        if not legacy:
+            self.history_dir /= self.key
+            self.workspace_dir /= self.key
         self.messages, self.sessions = [], {}
-        self.prompt, self.status = "", "Choose an agent, then send a request."
+        self.prompt, self.status = "", ""
         self.tools = StrataTools(app.engine, self.capture, lambda path: setattr(app, "project_path", path))
         self.bridge, self.run = None, None
         self.document, self.scroll = None, False
         self.project_instance = None
-        self.items, self.log_lines = {}, []
+        self.items = {}
         self.questions = []
         self.history_dirty = False
 
     def record(self, role, text):
         self.messages.append({"role": role, "text": text[:40000]})
         self.messages = self.messages[-100:]
-        self.scroll, self.history_dirty = True, True
+        self.scroll = self.history_dirty = self.unread = True
 
     def log(self, text):
-        self.log_lines.append(text)
-        self.log_lines = self.log_lines[-30:]
         self.record("Action", text)
-
-    def settings(self):
-        self.app.settings["ai"] = {"provider": self.provider, "model": self.model,
-                                   "codex": self.paths["Codex"], "claude": self.paths["Claude Code"]}
 
     def save_history(self):
         if not self.document or not self.history_dirty:
@@ -99,6 +96,7 @@ class AssistantUI:
     def poll_connection(self):
         if self.connecting is None or self.connecting.empty():
             return
+        self.scroll = True
         result = self.connecting.get()
         self.connecting = None
         if isinstance(result, str):
@@ -115,6 +113,7 @@ class AssistantUI:
         self.status = start + f'In {provider}, ask "Inspect my Strata project."'
 
     def stop(self):
+        self.manual = False
         self.questions = []
         self.connecting = None  # Discard late setup results after Stop or project changes.
         if self.external:
@@ -129,7 +128,6 @@ class AssistantUI:
 
     def close(self):
         self.stop()
-        self.settings()
         self.save_history()
 
     def tick(self):
@@ -143,8 +141,9 @@ class AssistantUI:
             self.run = None
             self.document, self.messages, self.sessions, self.items = document, [], {}, {}
             self.project_instance, self.prompt = instance, ""
+            self.unread = self.reading = False
             self.tools.allow_output = False
-            self.status = "Ready. Inspect the project or describe the changes you want."
+            self.status = ""
             if document:
                 try:
                     path = self.history_dir / (document + ".json")
@@ -178,20 +177,22 @@ class AssistantUI:
                 elif kind in ("delta", "final"):
                     item = event.get("item", "message")
                     if item not in self.items:
-                        self.record("Assistant", "")
+                        self.record(self.label, "")
                         self.items[item] = self.messages[-1]
                     message = self.items[item]
                     if kind == "final":
                         message["text"] = text[:40000]
                     else:
                         message["text"] = (message["text"] + text)[:40000]
-                    self.scroll, self.history_dirty = True, True
+                    self.history_dirty = self.unread = True
+                    self.scroll = not self.reading
                 elif kind == "error":
                     self.record("Error", text)
                     self.status = text
                 elif kind == "notice":
                     self.log(text)
                 elif kind == "question":
+                    self.scroll = True
                     self.questions.append({**event, "answers": {}})
                     self.status = "The agent needs your response below."
                 elif kind == "done":
@@ -206,11 +207,12 @@ class AssistantUI:
         text = (self.prompt if prompt is None else prompt).strip()
         if self.run or not text or not self.document:
             return
-        self.settings()
-        self.app._save_settings()
         self.record("You", text)
+        self.reading = False
         self.save_history()
-        self.prompt, self.items, self.status = "", {}, "Working..."
+        if prompt is None:
+            self.prompt = ""
+        self.items, self.status = {}, "Working..."
         self.run = AgentRun(self.provider, self.paths[self.provider], self.model.strip(), text,
                             self.connection(), self.sessions.get(self.provider),
                             self.workspace_dir / self.document / self.provider.replace(" ", "-"))
@@ -261,34 +263,7 @@ class AssistantUI:
         except (OSError, ValueError) as error:
             self.status = str(error)
 
-    def draw(self):
-        busy = self.run is not None or self.connecting is not None
-        imgui.begin_disabled(busy)
-        _, index = imgui.combo("Agent", 0 if self.provider == "Codex" else 1, ["Codex", "Claude Code"])
-        self.provider = ["Codex", "Claude Code"][index]
-        if self.external:
-            imgui.text_wrapped(f"Sharing with {self.external[0]}. Stop ends access.")
-        else:
-            imgui.begin_disabled(self.document is None)
-            if imgui.button(f"Connect external {self.provider}"):
-                self.connect_external()
-            imgui.end_disabled()
-            imgui.text_wrapped("Adds Strata to your agent's settings and allows it to view and edit this project. Skip for built-in chat.")
-        if imgui.collapsing_header("Connection"):
-            _, self.paths[self.provider] = imgui.input_text("Executable", self.paths[self.provider])
-            _, self.model = imgui.input_text("Model (optional)", self.model)
-            imgui.text_wrapped("Uses your installed agent and its login. Sign in with 'codex login' or 'claude' in a terminal first.")
-            imgui.text_wrapped("Messages, project details and requested viewport images go to the selected provider. Chat history stays in Strata's local settings folder.")
-            if imgui.button("Copy external MCP connection"):
-                try:
-                    imgui.set_clipboard_text(self.external_config())
-                    self.status = "Connection copied. Add it to your agent's MCP settings; keep Strata open."
-                except Exception as error:
-                    self.status = str(error)
-            imgui.text_wrapped("The copied connection controls this project. Stop disconnects it; reconnect after reopening Strata or switching projects.")
-        imgui.end_disabled()
-        _, self.tools.allow_output = imgui.checkbox("Allow saving and export", self.tools.allow_output)
-        imgui.text_wrapped(self.status[:500])
+    def draw_questions(self):
         if self.questions:
             request = self.questions[0]
             for question in request["questions"]:
@@ -309,36 +284,264 @@ class AssistantUI:
             if imgui.button("Reply to agent"):
                 self.answer(request, request["answers"])
             imgui.end_disabled()
-        height = max(100, imgui.get_content_region_avail().y - 150 * self.app.ui_scale)
-        imgui.begin_child("##ai_chat", V2(0, height), imgui.ChildFlags_.borders)
-        for message in self.messages:
-            imgui.text_disabled(message["role"])
-            imgui.text_wrapped(message["text"])
-            imgui.spacing()
-        if self.scroll:
+
+    @property
+    def busy(self):
+        return self.run is not None or self.connecting is not None
+
+    @property
+    def sharing(self):
+        return self.external is not None or self.manual
+
+    def draw_settings(self):
+        imgui.text_unformatted(self.label)
+        imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + 260 * self.app.ui_scale)
+        imgui.text_wrapped("Uses your installed agent and its login. Messages, project details and requested images go to the provider.")
+        imgui.pop_text_wrap_pos()
+        _, self.tools.allow_output = imgui.checkbox("Allow saving and export", self.tools.allow_output)
+        imgui.begin_disabled(self.busy)
+        imgui.set_next_item_width(180 * self.app.ui_scale)
+        _, self.paths[self.provider] = imgui.input_text("Executable", self.paths[self.provider])
+        imgui.set_next_item_width(180 * self.app.ui_scale)
+        _, self.model = imgui.input_text("Model", self.model)
+        imgui.text_disabled("Leave model blank for the default.")
+        imgui.separator()
+        if imgui.button("Copy external MCP connection"):
+            try:
+                imgui.set_clipboard_text(self.external_config())
+                self.manual = True
+                self.status = "Connection copied. Keep Strata open."
+            except Exception as error:
+                self.status = str(error)
+        if imgui.button("New chat"):
+            self.messages, self.sessions, self.items = [], {}, {}
+            self.prompt, self.status = "", ""
+            self.history_dirty = True
+            self.save_history()
+            imgui.close_current_popup()
+        imgui.end_disabled()
+
+    def bubble(self, role, text):
+        s = self.app.ui_scale
+        width = imgui.get_content_region_avail().x
+        pos = imgui.get_cursor_screen_pos()
+        draw = imgui.get_window_draw_list()
+        line = imgui.get_text_line_height()
+        mine = role == "You"
+        error = role == "Error"
+        name = role
+        accent = (.98, .73, .56) if self.provider == "Claude Code" else (.47, .88, .78)
+        if error:
+            accent = (1, .62, .59)
+        pad = 11 * s
+        wrap = max(48 * s, min(500 * s, width * .88 - pad * 2))
+        size = imgui.calc_text_size(text, False, wrap)
+        w = max(size.x, imgui.calc_text_size(name).x) + pad * 2
+        h = size.y + pad * 2
+        x = pos.x + (width - w if mine else 0)
+        y = pos.y + line + 5 * s
+        if imgui.is_rect_visible(V2(width, h + line + pad)):
+            if mine:
+                draw.add_text(V2(pos.x + width - imgui.calc_text_size(name).x, pos.y),
+                              col32(.69, .81, 1), name)
+            else:
+                draw.add_circle_filled(V2(x + 5*s, pos.y + line/2), 4*s, col32(*accent))
+                draw.add_text(V2(x + 15*s, pos.y), col32(*accent), name)
+            bg = (.19, .34, .55) if mine else (.18, .205, .245)
+            draw.add_rect_filled(V2(x, y), V2(x+w, y+h), col32(*bg), 10*s)
+            draw.add_text(imgui.get_font(), imgui.get_font_size(), V2(x+pad, y+pad),
+                          col32(.96, .97, 1), text, wrap)
+        imgui.dummy(V2(width, h + line + 12*s))
+        if imgui.is_item_clicked(imgui.MouseButton_.right):
+            imgui.set_clipboard_text(text)
+            self.status = "Message copied."
+
+    def draw_chat(self):
+        s = self.app.ui_scale
+        imgui.push_style_var(imgui.StyleVar_.window_padding, V2(10*s, 12*s))
+        imgui.push_style_color(imgui.Col_.child_bg, V4(.095, .11, .135, 1))
+        height = max(70*s, imgui.get_content_region_avail().y - 116*s)
+        imgui.begin_child("conversation", V2(0, height), imgui.ChildFlags_.always_use_window_padding)
+        imgui.pop_style_color()
+        imgui.pop_style_var()
+        if not self.document:
+            imgui.text_wrapped("Open a project to start chatting.")
+        elif not self.messages:
+            self.bubble(self.label, "What are you working on? I can inspect your view, suggest materials or edit your layers.")
+        for tools, group in groupby(self.messages, lambda m: m["role"] == "Action"
+                                    and m["text"].startswith("Completed: strata_")):
+            if tools:
+                actions = [m["text"].removeprefix("Completed: strata_").replace("_", " ") for m in group]
+                label = "1 project action" if len(actions) == 1 else f"{len(actions)} project actions"
+                imgui.text_colored(V4(.67, .73, .81, 1), ICON.log + "  " + label)
+                if imgui.is_item_hovered():
+                    imgui.set_tooltip("\n".join(actions))
+            else:
+                for message in group:
+                    self.bubble(message["role"], message["text"])
+        if self.questions:
+            self.draw_questions()
+        elif self.run:
+            imgui.text_colored(V4(.6, .86, 1, 1), self.label + " is working" + "." * (1 + int(imgui.get_time()*3) % 3))
+        elif self.status and self.status != "Ready" and not (self.messages and self.messages[-1]["text"] == self.status):
+            imgui.text_wrapped(self.status[:500])
+        if imgui.is_window_hovered() and imgui.get_io().mouse_wheel:
+            self.reading = imgui.get_scroll_y() < imgui.get_scroll_max_y() - 2*s
+        elif imgui.get_scroll_y() >= imgui.get_scroll_max_y() - 2*s:
+            self.reading = False
+        if self.scroll and (not self.reading or self.questions):
             imgui.set_scroll_here_y(1.0)
             self.scroll = False
         imgui.end_child()
-        imgui.begin_disabled(busy or self.document is None)
-        _, self.prompt = imgui.input_text_multiline("##ai_prompt", self.prompt, V2(-1, 65 * self.app.ui_scale))
-        if imgui.button("Send"):
-            self.send()
-        imgui.same_line()
-        if imgui.button("Inspect view"):
+
+        imgui.begin_disabled(not self.document)
+        flags = (imgui.InputTextFlags_.word_wrap | imgui.InputTextFlags_.ctrl_enter_for_new_line
+                 | imgui.InputTextFlags_.enter_returns_true)
+        submit, self.prompt = imgui.input_text_multiline("##prompt", self.prompt, V2(-1, 66*s), flags)
+        if not self.prompt and not imgui.is_item_active():
+            pos = imgui.get_item_rect_min()
+            imgui.get_window_draw_list().add_text(V2(pos.x + 9*s, pos.y + 7*s),
+                                                  col32(.73, .77, .84), "Message " + self.label + "...")
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Enter to send   /   Ctrl+Enter for a new line")
+        imgui.begin_disabled(self.busy)
+        if imgui.button(ICON.eye + "  Inspect view"):
             self.send("Inspect the live project and capture its viewport. Describe the material and suggest useful next edits.")
         imgui.end_disabled()
-        imgui.same_line()
-        if imgui.button("Stop"):
-            self.stop()
-        imgui.begin_disabled(busy)
-        if imgui.button("New chat"):
-            self.messages, self.sessions, self.items = [], {}, {}
-            self.history_dirty = True
-            self.save_history()
         imgui.end_disabled()
         imgui.same_line()
-        if imgui.button("Undo last edit"):
-            # Stop first so a queued operation cannot race the user's undo.
-            self.stop()
-            self.app.engine.undo()
+        if self.busy or self.sharing:
+            if imgui.button("Stop"):
+                self.stop()
+            if self.busy:
+                return
+            imgui.same_line()
+        imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + max(0, imgui.get_content_region_avail().x - 72*s))
+        imgui.begin_disabled(not self.prompt.strip() or not self.document)
+        imgui.push_style_color(imgui.Col_.button, V4(.18, .4, .68, 1))
+        imgui.push_style_color(imgui.Col_.button_hovered, V4(.22, .49, .8, 1))
+        if imgui.button("Send", V2(72*s, 0)) or submit:
+            self.send()
+        imgui.pop_style_color(2)
+        imgui.end_disabled()
+
+
+class AssistantUI:
+    """One panel, independent provider processes and a shared native project."""
+
+    def __init__(self, app, config_dir):
+        self.app, self.config_dir = app, config_dir
+        settings = app.settings.get("ai", {})
+        self.paths = {"Codex": settings.get("codex", "codex"), "Claude Code": settings.get("claude", "claude")}
+        self.legacy = settings.get("provider", "Codex")
+        if self.legacy not in self.paths:
+            self.legacy = "Codex"
+        self.tabs = []
+        self.select = None
+        for entry in settings.get("tabs", []):
+            provider, number = entry.get("provider"), entry.get("number")
+            if provider in self.paths and isinstance(number, int) and number > 0:
+                self.add(provider, number, entry.get("model", ""))
+        if not self.tabs:
+            self.add(self.legacy, 1, settings.get("model", ""))
+        self.active = next((t for t in self.tabs if t.key == settings.get("active")), self.tabs[0])
+        self.select = self.active
+
+    def add(self, provider, number=None, model=""):
+        used = {t.number for t in self.tabs if t.provider == provider}
+        if number in used:
+            return
+        if number is None:
+            number = 1
+            while number in used:
+                number += 1
+        tab = Conversation(self.app, self.config_dir, provider, number, self.paths, model,
+                           provider == self.legacy and number == 1)
+        self.tabs.append(tab)
+        self.select = tab
+        return tab
+
+    def settings(self):
+        self.app.settings["ai"] = {
+            "provider": self.legacy, "codex": self.paths["Codex"], "claude": self.paths["Claude Code"],
+            "active": self.active.key,
+            "tabs": [{"provider": t.provider, "number": t.number, "model": t.model} for t in self.tabs]}
+
+    def close(self):
         self.settings()
+        for tab in self.tabs:
+            tab.close()
+
+    def tick(self):
+        for tab in self.tabs:
+            tab.tick()
+
+    def draw(self):
+        s = self.app.ui_scale
+        imgui.push_style_var(imgui.StyleVar_.frame_rounding, 6*s)
+        imgui.push_style_var(imgui.StyleVar_.child_rounding, 9*s)
+        flags = imgui.TabBarFlags_.fitting_policy_scroll | imgui.TabBarFlags_.draw_selected_overline
+        closed = None
+        if imgui.begin_tab_bar("agents", flags):
+            if imgui.tab_item_button("+ Agent", imgui.TabItemFlags_.trailing):
+                imgui.open_popup("add_agent")
+            if imgui.begin_popup("add_agent"):
+                for provider in self.paths:
+                    if imgui.menu_item(provider, "", False)[0]:
+                        self.add(provider)
+                imgui.end_popup()
+            for tab in self.tabs:
+                mark = " !" if tab.questions else " ..." if tab.busy else " *" if tab.unread else ""
+                select = imgui.TabItemFlags_.set_selected if self.select is tab else 0
+                visible, opened = imgui.begin_tab_item(tab.label + mark + "###" + tab.key,
+                                                      True if len(self.tabs) > 1 else None, select)
+                if opened is False:
+                    closed = tab
+                if visible:
+                    self.active = tab
+                    if self.select is tab:
+                        self.select = None
+                    tab.unread = False
+                    self.draw_tab(tab)
+                    imgui.end_tab_item()
+            imgui.end_tab_bar()
+        if closed:
+            closed.close()
+            self.tabs.remove(closed)
+            if self.active is closed or self.select is closed:
+                self.active = self.select = self.tabs[0]
+        imgui.pop_style_var(2)
+        self.settings()
+
+    def draw_tab(self, tab):
+        owner = next((t for t in self.tabs if t.provider == tab.provider and
+                      (t.external or t.connecting)), None)
+        if tab.sharing:
+            imgui.text_colored(V4(.47, .88, .78, 1), "Sharing project")
+        elif owner:
+            imgui.text_disabled("Connecting..." if owner is tab else "Shared in " + owner.label)
+        else:
+            imgui.begin_disabled(tab.busy or not tab.document)
+            if imgui.button("Connect external"):
+                tab.connect_external()
+                tab.scroll = True
+            if imgui.is_item_hovered():
+                imgui.set_tooltip(f"Add Strata to {tab.provider} and allow it to view and edit this project.")
+            imgui.end_disabled()
+        imgui.same_line()
+        if imgui.button(ICON.undo + "##undo"):
+            for other in self.tabs:
+                other.stop()
+            self.app.engine.undo()
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Stop all agents and undo the last project edit")
+        imgui.same_line()
+        compact = imgui.get_content_region_avail().x < 85 * self.app.ui_scale
+        if imgui.button(ICON.gear + ("##settings" if compact else "  Settings")):
+            imgui.open_popup("settings")
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Chat settings, file permissions and new chat")
+        if imgui.begin_popup("settings"):
+            tab.draw_settings()
+            imgui.end_popup()
+        tab.draw_chat()

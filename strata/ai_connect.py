@@ -29,7 +29,7 @@ def register(provider, executable, directory):
         raise RuntimeError("Connect requires Strata's Python source installation.")
     cli = find_agent(executable)
     if not cli or (os.name == "nt" and Path(cli).suffix.lower() != ".exe"):
-        raise RuntimeError(f"Install {provider}'s native CLI or choose its executable under Connection.")
+        raise RuntimeError(f"Install {provider}'s native CLI or choose its executable under Settings.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private(directory / "tools.json", {"tools": specifications()})
     python = Path(sys.executable)
