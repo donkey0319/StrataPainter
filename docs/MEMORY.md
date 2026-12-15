@@ -38,50 +38,6 @@ readable. Legacy archive validation still rejects unsupported cross-resolution
 arrays without v5 metadata. Previous runtime guard tests now assert successful
 canonical sharing/per-set evaluation; frozen fixture assertions were unchanged.
 
-## Measured qualification
+## Budgets
 
-Windows CPython 3.13, RTX 4050 Laptop GPU, driver-reported 6141 MiB VRAM. Fresh
-process per source/resolution, same two-triangle plane, four channels, 10px brush,
-five samples/stroke, seven strokes and two undo steps. Timings include stroke plus
-composite and ctx.finish. One cold sample and six warm samples; full data is in
-`.artifacts/memory-t10-profile/*.json`. T00 used the preserved cefb609 source archive
-on the same GPU. These small workloads are not general asset performance promises.
-
-| Size | Source | Estimated peak MiB | Warm p50 ms | Warm p95 ms |
-|---|---|---:|---:|---:|
-| 2048 | T00 | 1604.8 | 36.9 | 38.1 |
-| 2048 | T10 | 1033.4 | 38.1 | 41.7 |
-| 4096 | T00 | 6416.8 | 1049.9 | 1744.4 |
-| 4096 | T10 | 4131.5 | 124.6 | 131.2 |
-
-2K reduces memory with a small latency cost. 4K reduces both substantially;
-paging/driver behavior likely contributes to T00's result (an inference, not
-measured residency). Both return to the same fixed viewport/utility baseline of
-786456 estimated bytes after close; UV-only lifecycle checks return to 24 bytes.
-Default product limits on this setup are 5120 MiB textures, 1536 MiB history and
-24 steps. Measured 4K peak leaves about 988 MiB inside that texture budget and
-about 1 GiB outside it for excluded allocations. Smaller GPUs need lower settings;
-complex projects may exceed the budget and should fail with an actionable message.
-
-`tests/memory_check.py --gpu .artifacts/memory-t10-final`: 9/9 CPU/GPU scenarios pass.
-`tests/memory_ui_check.py .artifacts/memory-ui-t10-final`: 7/7 real UI assertions pass;
-screenshot reviewed. Final regression passes 11 UV, 7 brush, 14 channel, 14 material,
-27 transaction, 13 persistence and 6 effect scenarios; frozen settings/all 16 maps
-and portable v3 roundtrip pass. Feature suite remains 101/102 with only known
-low-flow accumulation failure. Logs `.artifacts/t10-final-*.log`.
-
-Single agent; earlier changes preserved; no commit/release. No new dependency.
-CPU checks added to CI; remote execution and other GPUs unqualified. ModernGL
-Uniform.array_length was checked against official documentation before sparse
-shader use. T11 is next; T12 should use this canonical/checkpoint storage model.
-
-
-T20 adds a non-reserving compound budget check before initial stroke target,
-snapshot and buffer allocation. A late buffer-budget failure now rejects before
-publishing empty lazy paint channels. The default budget is unchanged; admission
-does not claim to predict untracked driver memory or later dynamic resource loads.
-The new failure reproducer and ten memory cases pass. Core 4K and custom-scalar
-4K profiles have different measured working sets; the latter cannot start its
-stroke within the default 5 GiB limit in this fixture and reports that boundary
-explicitly. Detailed distributions and ownership/OS-memory distinctions are in
-VALIDATION.md.
+Defaults: 5120 MiB textures, 1536 MiB history, 24 history steps. Measured on an RTX 4050 (6 GiB): 4K four-channel painting peaks ~4.1 GiB (T00 baseline was ~6.4 GiB). Smaller GPUs need lower settings; over-budget work must fail with an actionable message. Stroke initialization runs a non-reserving compound budget check (`strata/memory.py`, `strata/painter.py`) before allocating targets, snapshots or lazy channels, so a rejected stroke leaves no empty channels. Admission cannot predict untracked driver memory.

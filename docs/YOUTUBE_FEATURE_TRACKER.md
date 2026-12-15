@@ -1,44 +1,44 @@
 # YouTube feature tracker
 
-The [weathered car handoff](WEATHERED_CAR_IMPLEMENTATION_HANDOFF.md) tracks proposed C1–C8 separately. Its tickets include additions and regression checks against the E and H work below.
+One row per processed video and one row per ticket. Full frame logs of the first audits are in Git history before `e135718` (`docs/HELMET_EFFECT_AUDIT.md`, `docs/YOUTUBE_WORKFLOW_AUDIT.md`, `docs/WEATHERED_CAR_IMPLEMENTATION_HANDOFF.md`, `docs/GRENADE_TUTORIAL_RECONSTRUCTION.md`). Open them only when resuming that exact video. New reports go to `docs/videos/<video-id>.md`; keep them short (timestamped operations, tickets, acceptance checks).
 
-Use the IDs from [workflow audit](YOUTUBE_WORKFLOW_AUDIT.md) (061ca75) and
-[helmet audit](HELMET_EFFECT_AUDIT.md) (c578718). Update these rows when new
-evidence arrives. Check the implemented column before starting another edit.
-All rows have code. None has completed the full desktop acceptance sequence.
+## Videos
 
-| ID | Implemented | Remaining work or qualification |
+| Video ID | Source | Tickets | State |
+| --- | --- | --- | --- |
+| uxxliJba8m0 | Cryptic Visionary, beginner grenade | SP-TUT-01 | Reconstructed with an original replacement mesh (`examples/grenade_mesh.py`); save and replay fixes merged |
+| GvjfkhCW3aM | J Hill, helmet (3:19:27) | H1–H6 | Implemented; qualification notes below |
+| 3zgD-wwANCs, exE0-1ftNeE, nrNDxkm2zGY | Stitching, wear, outlines, ribbons | E1–E6 | Implemented; qualification notes below |
+| d9hHn1Dk0us | ProductionCrate, weathered car (1:02:53) | C1–C8 | C1–C2 done, C5 partial, C3–C4 and C6–C8 open |
+
+No row has finished the full desktop acceptance sequence. Check the code before re-implementing.
+
+## E and H tickets
+
+| ID | Implemented | Remaining |
 | --- | --- | --- |
-| E1 | Snap within the picked triangle in UV or 3D. UV preview and Shift angle steps. | Verify zoom, seam placement and moves interactively. No 3D hover preview. |
-| E2 | Shape selector and Duplicate as outline. Closed region copy retains anchors and profiles. Undo and redo checked. | Single tile only for outline copies. Verify triangle export and invalid conversions in UI. |
-| E3 | Height or mask anchor and strength independent of micro normals. Linked output, zero strength and missing/cyclic diagnostics checked. | Verify simultaneous normal and moving height stamps on a flat bake. |
-| E4 | Insert after, Remove and Smooth per point. Four samples round a corner. Older points stay sharp. | Smoothing changed GPU coverage. Verify reference updates through UI history. |
-| E5 | Select a font and apply it to a ribbon. Caption, stretch and alignment use the font atlas at render resolution. | Caption edits changed pixels. Check portable font replacement and higher resolution export. |
-| E6 | Fit whole motifs, reserve end margins, choose round or cut joins and attach start, end and corner alpha images. | End and corner coverage checked. Check orientation on an L and spacing on curves. Fit operates per sampled segment. |
-| H1 | Outline, directional bevel and Distort with image and noise weights, image blur and tiling. Reuses mask anchors. | Placement and blur checked. Verify linked three-layer paint and image replacement. Blur affects image only. |
-| H2 | Seeded quadratic scratches and rectangular tile grids with pyramid, rectangle and image patterns. | Check image rotation, flip and high resolution knurl. Scratches capped at 128 per repeat. |
-| H3 | Multi-input Mask Editor and Legacy Mask Builder recipes. Two disabled independent fills, generator rows, blur and levels. | Wear bands use separate thresholds on one curvature map. Independent spatial frequency bands and dedicated light highlight controls remain open. |
-| H4 | Search Masks in Assets or append from Mask effects. Two editable recipes plus procedural scratch, cloud, spot, leak, wipe and fingerprint sources. | Factory identity and rendered sources checked. Verify desktop drops and independent edits. |
-| H5 | Linked Sticker, Grained Leather and Woven Cloth alongside Dusty Rubber. Four interior offsets in Warp corner. Lighting histogram refreshes on channel choice or Refresh. | Moving backing changed border. Verify dirt, interior drag and histogram in desktop. RGB bins pool components. |
-| H6 | Lighting has preview height AO and a linear peak floor for metals in 3D albedo validation. Both default off. | AO changed viewport and packed export bytes remained identical. Verify metal thresholds visually. Visor transmission remains unqualified. |
+| E1 | Snap inside picked triangle (UV/3D), UV preview, Shift angle steps | Interactive zoom/seam checks; no 3D hover preview |
+| E2 | Shape selector, Duplicate as outline (keeps anchors/profiles) | Outline copies single-tile only |
+| E3 | Height/mask anchor with strength independent of micro normals | Normal + moving height stamps on a flat bake |
+| E4 | Per-point insert/remove/smooth | Verify reference updates through UI history |
+| E5 | Font on ribbon, caption/stretch/alignment at render resolution | Portable font replacement, high-res export |
+| E6 | Motif fit, end margins, round/cut joins, start/end/corner alphas | Orientation on an L, spacing on curves; fit is per segment |
+| H1 | Outline, directional bevel, Distort (image + noise, blur, tiling) | Linked three-layer paint, image replacement |
+| H2 | Seeded scratches (≤128/repeat), tile grids (pyramid/rect/image) | Image rotation/flip, high-res knurl |
+| H3 | Multi-input Mask Editor and Legacy Mask Builder recipes | Independent frequency bands, light highlight controls |
+| H4 | Mask search in Assets; scratch/cloud/spot/leak/wipe/fingerprint sources | Desktop drops, independent edits |
+| H5 | Sticker, Grained Leather, Woven Cloth; 4 interior warp offsets; lighting histogram | Dirt/interior drag/histogram in desktop; RGB bins pool components |
+| H6 | Preview height AO; metal peak floor in albedo validation (both default off) | Visor transmission |
 
-Local regression on 2026-12-14 used the project Python environment, standalone
-OpenGL and a 128 px sphere. The combined portable save reopened with identical
-scratch mask bytes. This does not establish tutorial parity. The local tests
-directory was absent. The known low-flow baseline was not rerun.
+## Weathered car tickets (d9hHn1Dk0us)
 
-## Weathered car follow-up
-
-[ProductionCrate handoff](WEATHERED_CAR_IMPLEMENTATION_HANDOFF.md) arrived in
-1292cb5 during the first implementation pass. Track it separately from H and E.
-
-| ID | Implemented | Remaining work or qualification |
+| ID | State | Spec / remaining |
 | --- | --- | --- |
-| C1 | Signed Highpass, radius 0–32 px. GPU square at 64 and 128 px passed neutral tolerance, polarity, wider radius, zero radius, bypass and zero opacity. Invalid radii rejected. | Blur samples one texture only. Check an older archive and cross-tile edges. |
-| C2 | Painted Steel Damage and Paintable Hole insert single-tile groups with a selected paint source, persistent mask references and independent rim filters. Cutout alpha survived portable reopen. | Exercise erasure, duplicate groups, history and separate Alpha and Height exports. |
-| C3 | Open | Compute UV border distance from geometry and unpadded UVs. Outline cannot infer seams. |
-| C4 | Open | Project gravity onto the mesh for rust runs. The Leak pattern is UV based. |
-| C5 | Partial. Rust Ground, Gun Edges, Rust and Dirt Ground masks rendered. Added metal, dry rubber, dirty glass and visor examples. | Cross-set copying, directional drips, group sharpening and full stacked material remain open. Glass uses opacity. |
-| C6 | Existing editable ribbon and point controls | Weld bead profile and independent heat tint remain open. |
-| C7 | Open | Separate curvature sources, AO name scope and per-set bake checks. |
-| C8 | Open | Run the car-specific selection, visibility, emission, glass and export checks. |
+| C1 | Done | Signed Highpass, radius 0–32 px. Remaining: old archive, cross-tile edges. |
+| C2 | Done | Painted Steel Damage and Paintable Hole groups with persistent mask refs. Remaining: erasure, duplicate groups, history, separate Alpha/Height exports. |
+| C3 | Open | UV Border Distance generator (`mesh.Topology`, `baker.py`, `layers.GENERATORS`, `ui/effects.py`). Use **unpadded** UV boundaries; interior edges match on both geometry and UV endpoints, so diagonals and tile cuts are not borders. Cache per mesh revision/UV/set/tile/resolution. Controls: Distance, Smoothness, Balance, Contrast, Invert (uncovered stays black). Accept: flat two-triangle pane shows an 8 px rim with no diagonal; UV split appears; islands 1 texel apart do not merge; stable across camera and reopen. |
+| C4 | Open | Rust-run generator (`shaders.genValue`, `compositor.py`, `ui/effects.py`). Seed from curvature/AO/noise; flow along gravity projected on the surface from baked position and a chosen up axis, never texture V. Controls: seed, coverage, contrast, spread, intensity, length, direction; add a Rust Drips smart mask. Accept: two panels with UVs rotated 90° drip the same physical direction; intensity 0 keeps local rust; seed reproduces after reload. |
+| C5 | Partial | Rust Ground, Gun Edges, Rust, Dirt Ground masks plus metal/rubber/glass/visor examples exist (`presets.py`). Open: cross-set copy, Rust Drips (needs C4), group Sharpen (in `compositor._group` run content filters on composed channels after children, then merge through group mask; keep fast path), full Steel Painted Scraped Dirty stack. Accept: two loads at different resolutions stay independent. |
+| C6 | Open | Weld bead on ribbon (`authored.py`, `ui/authored.py`): overlapping crescent beads with raised center in Height and separate heat tint in Base Color; width, spacing, colors, roughness, border spread/opacity editable. Accept: halving spacing adds beads without widening border; border opacity 0 leaves Height identical; moving a point after reopen leaves no old pixels. |
+| C7 | Open | Bake options (`baker.BakeSettings`, `bakecontrol.validate_settings`, `ui/bake.py`): explicit curvature source (mesh, normal map, combined) usable without a high mesh; AO scope All/Same mesh name (default All, persisted in provenance, thickness unchanged); per-set output size not overwritten silently. |
+| C8 | Open | Regression checks: island polygon fill in split view leaves rim unchanged; Alt+Q twice restores visibility; lamp emits, glass opacity independent of body after reopen; copy "Blender (Principled BSDF)" export template, remove Height, verify six outputs at two sizes while the stock template keeps seven rows. |

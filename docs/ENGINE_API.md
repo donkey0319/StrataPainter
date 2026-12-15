@@ -210,14 +210,12 @@ from display thumbnails; Engine.render_materials streams them into the bound
 target with global picking and tile-local image sampling. See architecture/TILES.md
 for viewport LOD, budgets and incomplete live-tool support.
 Explicit tiled saves use v9 (optional bake/procedural/authored features activate v10–v13); independent mask paint without a journal remains v4.
-T14's authored/imported-layout acceptance is verified locally; see
-architecture/T14_ACCEPTANCE.md for evidence and audited tool/workload limits.
+Tile limits are listed at the end of architecture/TILES.md.
 Tile evaluation derives height normals using sequential neighboring evaluations
 and narrow height/coverage/world-position strips. Covered locally continuous
 edges share height samples; outer/disconnected/ambiguous borders clamp.
 Managed OCIO, native journals and bounded mesh revisions are qualified
 above; none establishes arbitrary topology preservation or full Painter parity.
-
 
 ## User channels and shader workflows (T18)
 
@@ -244,7 +242,6 @@ vertices are displaced; edit in UV space while the displaced preview is active.
 
 Projects opt into v13 only for these optional definitions/settings. See
 SHADER_WORKFLOWS.md for precise scalar, shader, storage and qualification limits.
-
 
 ## Delivery, extensions and source batch CLI (T19)
 

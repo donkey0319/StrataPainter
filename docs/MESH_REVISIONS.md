@@ -48,25 +48,6 @@ max_distance=None) returns (mesh, report). prepare(...) stages a proposal with
 are material-index lists; an empty list deliberately retains an unassigned set.
 Keep all GPU operations on the owning context thread. Cancel unused proposals.
 
-## Qualification
+## Limits
 
-Ten CPU/GPU scenarios pass: nearest triangle/edge/miss behavior, source transform,
-UV-only revision, changed bounds, modest geometry, native UV preservation/fallback,
-renamed and removed materials, reassignment, stale commit rejection, failed bake/
-projection preservation, cancellation texture cleanup and portable recovery.
-Eight actual UI assertions pass selector, stage/comparison, cancel, commit,
-save/reopen and checkpoint restore. The staged screenshot was visually reviewed.
-Local evidence: .artifacts/reimport-t13-final/ and .artifacts/reimport-ui-t13/.
-
-This is bounded correspondence, not a promise for arbitrary topology edits,
-folded/ambiguous surfaces, unit changes or multi-tile assets. Candidate search is
-CPU vectorized per sample over the mapped triangles; large journals and meshes
-may take substantial staging time.
-
-T14 adds a bounded tile revision path with unchanged UVs, topology and material
-assignments. UV-only tiled paint retains its coordinates. Native surface paint
-uses bounded correspondence for samples/dabs and regenerates tile pixels from
-the updated operations before commit. The comparison preview shows actual tile
-materials. Misses, normal disagreement, cancellation and allocation failure retain
-the original project; commit writes a portable recovery checkpoint. Changed UVs
-or topology remain unsupported for tiles. See architecture/TILES.md.
+Bounded correspondence only: no arbitrary topology edits, folded/ambiguous surfaces or unit changes. Candidate search is CPU-vectorized per sample, so large journals/meshes stage slowly. Tiled projects support revisions only with unchanged UVs, topology and material assignments; misses, normal disagreement, cancel or allocation failure keep the original project, and commit writes a portable recovery checkpoint. See [tiles](architecture/TILES.md).

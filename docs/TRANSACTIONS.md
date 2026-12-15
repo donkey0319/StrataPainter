@@ -1,6 +1,6 @@
 # Document edits and persistent identities
 
-T03 extends the existing version 3 archive with optional persistent IDs. Older projects remain readable. This document describes the integration contract; qualification results are recorded in IMPLEMENTATION_STATUS.md.
+Persistent IDs are optional metadata from archive v3; older projects remain readable.
 
 ## Edit boundaries
 
@@ -14,14 +14,12 @@ Undo and redo invalidate the compositors that depend on changed objects, includi
 
 `pid` is a persisted UUID expressed as 32 lowercase hexadecimal characters. Layers, effects and texture sets keep this identity through save/reopen. Existing integer `uid` values remain process-local UI handles. Archive `_id` and `_instance` values continue to encode storage and shared definitions; they are separate from persistent identity.
 
-Anchor references use the definition effect's `pid` in `params.source_pid`. Unique legacy names migrate to IDs; names remain editable display labels. Missing, ambiguous and forward references produce diagnostics. Compositor evaluation must not reuse a previous capture when a source becomes unavailable.
+Archives without IDs generate them on restore and keep them on the next save. Validation rejects malformed or duplicate `pid`s on full definitions; `instance` entries reuse the referenced definition.
 
-Copy a forest with `Engine.clone_layers(layers)` rather than cloning roots independently: internal anchor references must point to the copied definitions. External references keep their original target identity. Inserting a reusable resource likewise gives its copied definitions fresh identities.
+Content anchors are defined by their effect `pid`; mask anchor effects store it in `params.source_pid`. `bind_anchor_references` migrates a legacy name only when it identifies exactly one definition; once bound, renaming cannot retarget. Missing, ambiguous, forward and cyclic references produce diagnostics (`Compositor.anchor_diagnostics`). Each compositor evaluation clears anchor captures, so an unavailable source evaluates black instead of reusing a previous frame. Trees with anchors use complete evaluation.
+
+Copy a forest with `Engine.clone_layers(layers)` rather than cloning roots independently. `renew_persistent_ids` remaps internal references to the copies; external references keep their target. Library and converted-material insertion also renew IDs so repeated drops stay independent.
 
 ## Instance storage
 
 Material instances share their definition, so parameter changes affect every instance. GPU paint and mask storage is resolution-dependent. Sharing raster storage across differently sized texture sets is rejected before mutation; resize and mask creation must enforce the same restriction. Duplicate a layer when independent storage is needed. This guard is an interim storage policy, not independent raster-instance support.
-
-## Qualification
-
-Run CPU identity and transaction checks on every platform. Native GPU qualification additionally covers pixels after undo/cancel, shared-set invalidation, mask lifecycle, resource replacement and archive roundtrips. Actual UI gestures must verify drag grouping and Escape cancellation. Preserve the frozen T00 project and reference images when checking migration compatibility.

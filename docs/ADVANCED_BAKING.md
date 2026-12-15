@@ -61,21 +61,6 @@ with filtering, renormalizes normals/tangents and samples categorical maps witho
 All-set bakes stage before publication; failed validation/allocation retains live maps,
 settings and history. Temporary textures, framebuffers and geometry resources are released.
 
-## Qualification
+## Limits
 
-- `tests/advanced_bake_check.py --gpu .artifacts/bake-t15-final`: 13 scenarios
-  (three CPU contracts and ten GPU scenarios). Includes nearby unrelated high parts,
-  unmatched names, inverted cages, thin gaps, overlapping material UVs, analytical flat
-  normal/height references, 2x/4x sampling, painted skew/range recovery, undo/redo,
-  stale/missing correction and cage recovery, portable reopen, tiled resize and allocation rollback.
-- `tests/advanced_bake_ui_check.py .artifacts/bake-ui-t15-final`: ten actual desktop
-  assertions for source controls, cage selection, bake, field binding, UV painting,
-  undo/redo and portable reopen. Source/field screenshots were visually reviewed.
-- The CPU contracts are included in `.github/workflows/checks.yml`; hosted CI is unrun.
-- Final integration results are recorded in IMPLEMENTATION_STATUS.md.
-
-Validation and sampled low-to-cage ray crossings do not certify arbitrary cage
-self-intersections or mesh manifoldness. No automatic cage generator, arbitrary-topology
-cage remapping, external mesh-map tile sequences, production-scale 4x bake benchmark or
-cross-platform GPU qualification is claimed. Existing low-flow accumulation failure is
-unchanged. No Adobe pixel-identity claim is made for this baker.
+Cage validation samples low-to-cage ray crossings; it does not certify arbitrary self-intersections or manifoldness. No automatic cage generator, arbitrary-topology cage remapping, external mesh-map tile sequences or Adobe pixel identity.

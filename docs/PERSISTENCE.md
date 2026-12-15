@@ -118,22 +118,6 @@ recovery selection and user-facing dialogs. Restoring an autosave must call
 `mark_modified()` and restore the intended user project path rather than making
 the recovery snapshot the normal save destination.
 
-## Verification
+## Limits
 
-```powershell
-python tests/persistence_check.py
-python tests/persistence_check.py --gpu .artifacts/persistence
-```
-
-The CPU checks cover archive validation, portability, backups and interrupted
-publication. The GPU checks cover distinct per-set settings and pixels, transform
-preservation, brush identity/built-ins, portable autosave, relink/new-project
-lifetime, failed-load rollback, unavailable high-poly sources and stale
-source/settings provenance. Run these using a verified native environment with
-the required project dependencies; GPU checks need an OpenGL 3.3 context.
-
-Remaining scope outside this persistence package includes fully undoable relink
-transactions, the broader persistent layer-ID contract from T03, native paint
-operation journals and geometry/UV reprojection. Portable save cannot embed an
-already missing file, and cached high-poly maps do not reconstruct missing source
-geometry.
+Relink is not fully undoable. Portable save cannot embed an already-missing file, and cached high-poly maps cannot reconstruct missing source geometry.

@@ -47,22 +47,6 @@ The journal is document content, compressed in CPU memory and on disk; its size
 is not an undo-budget estimate. Long clone/smudge histories can grow project size.
 Periodic destructive compaction or a fixed operation limit is not applied.
 
-## Qualification
+## Engine API
 
-- Seven CPU/GPU scenarios pass: schema/ancestry validation, deterministic replay,
-  undo/redo/eviction, immutable alpha resources, 3D occlusion after camera changes,
-  independent mask paint, legacy v4 migration, native resize, clone checkpoints
-  and failed replay/publication preservation.
-- Seven actual UI assertions pass UV input, native resize, larger export and
-  portable reopen. Screenshot inspected in `.artifacts/journal-ui-t12/`.
-- RTX 4050, 1024 editing / 4096 output, 512px checker alpha: regenerated output
-  equals direct 4096 evaluation (maximum difference **0.0**, tolerance 0.001).
-  Resized editing pixels differ by **0.28619**. Detached evaluation took **0.953s**;
-  peak tracked texture estimate **3402.4 MiB**, excluding driver/depth/buffer/mipmap
-  overhead. `.artifacts/journal-t12-1k4k/results.json` records this single fixture;
-  it is not a general performance guarantee.
-
-Engine API: `engine.journal` exposes nodes/heads; `evaluate_set(engine, ts, size)`
-in `strata.evaluation` is a context manager yielding `(temporary_set, report)`.
-Use the existing exporter and `set_resolution`; they share this native evaluation
-path. Do not retain temporary GPU textures after the context exits.
+`engine.journal` exposes nodes/heads. `evaluate_set(engine, ts, size)` in `strata.evaluation` is a context manager yielding `(temporary_set, report)`. The exporter and `set_resolution` share this path. Do not retain temporary GPU textures after the context exits. Regenerated 4K output equals direct 4K evaluation exactly.

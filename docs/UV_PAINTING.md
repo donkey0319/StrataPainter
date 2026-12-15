@@ -59,39 +59,6 @@ live only; persistent operation journals and resolution-aware replay remain T12.
 Painted results use existing raster storage. No schema change: ordinary projects
 remain v3 and independent mask-paint projects remain v4.
 
-## Qualification and handoff
+## Tiles and limits
 
-Single-agent implementation consuming T03/T04/T07 and current T06 mask storage.
-Source changes are `strata/viewinput.py`, `strata/ui/uvview.py`, `strata/app.py`,
-`strata/engine.py`, `strata/painter.py` and `strata/shaders.py`.
-
-- `tests/uv_check.py --gpu .artifacts/uv-t08-final`: CPU coordinates, framebuffer
-  scaling, pan/zoom, lookup/overlaps/degenerates; GPU seven-channel paint/erase,
-  pressure/size spaces, active-set isolation and live view changes, no double dab
-  on overlaps, empty-background/gap behavior, projection/stencil, clone/smudge,
-  mask/quick mask/v4 persistence, continued editing, seven-channel EXR export,
-  channel diagnostic pixels and wireframe. Saved arrays compare exactly; exported
-  linear channel values use 1e-5 tolerance; diagnostic RGB bytes use tolerance 3.
-- `tests/uv_ui_check.py .artifacts/uv-ui-t08-final`: actual 2D and split gestures,
-  middle/wheel navigation, swapped panes, 125% UI scale, pressure, 3D/UV shared
-  results, erase, V-click/clone, smudge, stencil, projection/S-middle placement,
-  independent mask save/reopen/continued editing/export and wireframe command.
-  Screenshots `uv-only.png`, `split-swapped.png`, `uv-mask.png` visually reviewed.
-- Native Windows CPython/RTX 4050 through approved execution; no new dependency.
-  Physical tablet and other GPU platforms remain unqualified. CPU coordinate tests
-  are included in CI; remote execution unverified. Logs `.artifacts/t08-final-*.log`.
-- The known low-flow baseline failure is separate work. No commit/release created;
-  all prior uncommitted changes preserved. T09 is next. Later journal/reimport work
-  must preserve the distinction between native UV and native 3D coordinates.
-
-T14 continuation: Material tiles (Texture Set Settings or the Viewport command)
-has a separate tile browser with grid navigation, isolation and paint-on-release
-UV paths across tile boundaries. It freezes brush settings/resources, samples
-pressure, supports cancellation and commits one undo action. The 3D view now
-and main 2D view share cached tile materials. The main 2D grid has tile labels,
-global-UV fit/pan/zoom and wireframe, with viewport tile maps capped at 512px.
-Main 2D now supports live tiled paint, erase, masks and projection with one undo
-action, frozen brush settings, cancellation and native view/pressure provenance.
-Main 3D also supports live tiled surface strokes and recorded-view replay. Tiled
-clone, smudge and quick mask remain guarded. See architecture/TILES.md for
-the exact tile APIs, preview-cache ownership and remaining qualification.
+Keep native UV and native 3D stroke coordinates distinct (journal and reimport depend on it). Main 2D and 3D views support live tiled paint, erase, masks and projection as one undo action with frozen brush settings and cancellation; viewport tile maps are capped at 512 px. Tiled clone, smudge and quick mask are rejected. See [tiles](architecture/TILES.md).

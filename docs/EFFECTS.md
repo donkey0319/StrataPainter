@@ -60,8 +60,7 @@ after reopening.
 
 Validation: `tests/effects_check.py --gpu OUT` covers ordering, independent strokes,
 undo, copies, archives, libraries and storage ownership. `tests/effects_ui_check.py OUT`
-exercises all editors, real controls and viewport picking. Qualification results
-and remaining work are recorded in IMPLEMENTATION_STATUS.md.
+exercises all editors, real controls and viewport picking.
 
 ## Linked wear and painted chip relief
 
@@ -125,7 +124,3 @@ Mask anchors, bevel filters and active micro-normal generator inputs require
 project **v15**. Older projects retain their existing version selection. These
 filters operate in the active texture tile, with texture-pixel radius and local
 normal differences. Cross-tile and UV-seam neighborhoods are not stitched.
-
-Local qualification is recorded in IMPLEMENTATION_STATUS.md. The complete
-material workflow and existing feature mappings are in
-[the helmet tutorial reference](HELMET_TEXTURING_TUTORIAL.md).

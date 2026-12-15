@@ -47,16 +47,3 @@ native asset profile rejection and missing optional runtime. Seven actual UI
 assertions pass creation, Mikk selection, image controls, undo, reopen and export.
 Native asset profiles are retained; conflicting image interpretations reject
 before insertion. Resource thumbnails also receive the display transform.
-
-The mirrored two-panel reference compares Strata color/world-normal diagnostics
-against actual Cycles renders: Standard/sRGB, gamma 1, exposure 0, one sample,
-orthographic 256×128. Interior patches exclude antialiasing boundaries. Maximum
-errors: tangents 0.0, encoded world normals 0.002206, encoded color 0.004902.
-Acceptance limits are 0.003 and 2/255. The normal attachment and target color
-image are quantized. Full PBR lighting equivalence is excluded. Evidence:
-`.artifacts/color-t11-final/reference-results.json`.
-
-The milestone regression passes 27 transaction, 13 persistence and 21 export
-checks. Frozen v2 and portable v3 retain all 16 maps. Feature suite: 101/102,
-only the known low-flow failure. Managed projects require v6; ordinary legacy
-v3/v4/v5 formats are unchanged.

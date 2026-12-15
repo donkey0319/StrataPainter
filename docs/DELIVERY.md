@@ -154,27 +154,6 @@ backend. Particle simulation brushes remain a separate unimplemented optional
 package, explicitly unavailable in capability results; no particle/Iray workflow
 is advertised.
 
-## Qualification and packaging
+## Packaging and limits
 
-`tests/delivery_check.py --gpu .artifacts/delivery-t19-final` provides CPU contracts
-and GPU/actual-runtime cases. Reference meshes contain two distinct material sets,
-a UV color pattern, mirrored UVs and a tilted normal in matched MikkTSpace. Actual
-Blender bundle import and the ordinary Blender glTF importer reconstruct material
-inputs automatically; Cycles emission diagnostics compare their pixels with native
-GPU output. Actual material renders and packed `.blend` reference assets are also
-written. Fractional opacity, managed HDR emission/coat, F0/glossiness and signed
-physical displacement have separate target-runtime cases. This exceeds filename
-or node-presence checks, while excluding a claim of identical full BRDF lighting.
-
-`tests/delivery_ui_check.py .artifacts/delivery-ui-t19-final` exercises the actual
-File menu, formats, size/destination edits, exports, visible completion, an invalid
-GLB preserving its destination and an extension menu action. Screenshots were
-inspected. All tests and generated fixtures remain local and ignored.
-
-The GUI PyInstaller recipe includes readable Blender setup/validation source assets.
-`run_batch.py` and `packaging/strata_batch.spec` provide a separate console build
-with the same CLI, source assets and optional installed OCIO/mesh readers. Source
-entry points are verified. **Frozen builds are unverified:** PyInstaller is not
-installed in the current environment, and no release build/dependency install was
-performed. See IMPLEMENTATION_STATUS.md for final regression evidence and
-EXTENSIONS.md for the versioned API/batch schema.
+The GUI PyInstaller recipe bundles the Blender setup/validation sources. `run_batch.py` and `packaging/strata_batch.spec` build a separate console CLI. Source entry points are verified; **frozen builds are unverified**. Full BRDF lighting identity with Blender is not claimed. See [extensions](EXTENSIONS.md) for the batch schema.

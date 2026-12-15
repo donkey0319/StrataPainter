@@ -101,41 +101,6 @@ progress and a structured source report. A second content import rejects while r
 is incomplete. Painter replay into tiled materials and project UVs outside 0..1 reject
 explicitly before replacement; native tiled graphs are a separate supported path.
 
-## Storage and qualification
+## Storage and limits
 
-Native graphs, retained import reports or continuation activate project format v11.
-Ordinary independent-mask projects without journals remain v4, ordinary tiles v9,
-and advanced bake projects v10 when no T16 data is used. Source .spp/.spsm/.spmsk files
-are opened read-only and their bytes are not modified.
-
-- `tests/procedural_import_check.py --gpu .artifacts/procedural-t16-final`: 13
-  contracts (six CPU, seven GPU): DAG/schema validation, unknown metadata roundtrip,
-  source projection/native-filter mapping, full-size/content-addressed extraction,
-  invalid images, analytic ramp/gradient/transform/warp/sharpen pixels, graph undo,
-  portable/tiled output, exact resumed/uninterrupted replay, cancellation with no
-  partial pixels, checkpoint mismatch, pending-alpha portability/relink/undo and invalid-budget preservation.
-- `tests/procedural_import_ui_check.py .artifacts/procedural-ui-t16-final`: ten
-  actual desktop assertions; recipe/node editing, undo, incomplete state, portable
-  reopen, continuation, report command/view and actual JSON export. Screenshots visually reviewed.
-- `tests/substance_compatibility.py .artifacts/substance-t16-final --render` builds
-  a curated local matrix from available source assets, checks source hashes before/
-  after, exports native 64px reference images and checks exact portable output.
-  JSON records feature/file versions, retained editability, appearance status,
-  notes/skips, replay budgets and native output references separately. These images
-  are native reference exports, not matched Painter ground truth. Source appearance
-  deviation stays explicitly unvalidated; portable output differences are measured.
-- CPU contracts are in CI; hosted execution remains unrun. Local corpus evidence
-  includes inline and registry presets and a Painter 9.1.0 project. Exact source
-  graph reproduction, arbitrary source symmetry, UDIM Painter replay, cross-platform
-  GPU behavior and full-resolution production corpus rendering remain unqualified.
-
-Final local evidence: all 11 curated source files remain byte-identical, and every
-native 64px reference has portable maximum pixel difference 0. Inline data versions
-2/16/43/45, registry 54 and project data version 80 are represented; the project
-identifies Painter 9.1.0. AGD_RockBase pauses visibly at 1835 committed dabs under
-the 2000-dab fixture budget; Height Blend completes 354 dabs and JadeToad 62.
-No appearance-deviation metric against Painter is implied by portable pixel equality.
-The final 27-suite regression has 26 zero exits; the sole nonzero suite remains the
-known feature low-flow failure (101/102). After the alpha-resource relink refinement,
-procedural CPU/GPU/UI, persistence and frozen v2/v3 checks pass again. Logs are
-`.artifacts/t16-final-*.log`; corpus data/images are in `.artifacts/substance-t16-final`.
+Native graphs, retained import reports or continuation require project format v11. Source .spp/.spsm/.spmsk files are opened read-only. Native reference exports are not Painter ground truth: exact source graph reproduction, arbitrary source symmetry and UDIM Painter replay are unqualified.

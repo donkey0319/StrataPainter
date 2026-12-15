@@ -106,41 +106,6 @@ heights disagree. Tessellation, automatic subdivision, arbitrary topology repair
 and tiled displacement are not implemented or advertised. Enabling tiles while
 displacement is active, or enabling displacement on a tiled project, is rejected.
 
-## Shader interpretation and target evidence
+## Shader interpretation
 
-The specular/glossiness preview uses the existing GGX direct-light and environment
-approximation with independent F0 and inverted glossiness. Clearcoat is a second
-GGX reflection layer with dielectric F0=.04, its own roughness and attenuation of
-the base layer. This is a bounded preview approximation, not exact Blender
-Principled/Unreal/Unity BRDF equivalence. Transmission, scattering and anisotropy
-were not added. T19 target setup/delivery conventions and qualified Blender scope are documented in DELIVERY.md.
-
-The local reference asset is generated from actual Strata EXR exports. Blender
-5.1.2/Cycles renders the independent F0/glossiness material using conductor plus
-diffuse lobes, and a separate Principled coating material. Emission diagnostics
-verify linear source values without lighting differences. Changed glossiness and
-coat weight must also change actual BSDF renders. The packed editable
-`.artifacts/channels-t18-final/blender-reference/reference.blend` retains source
-images and node graphs. Reference reports explicitly exclude lighting/BRDF pixel
-parity. Signed meter output also reconstructs a displaced reference surface.
-
-## Qualification
-
-Local ignored tests:
-
-```
-.venv/Scripts/python.exe tests/user_channels_check.py --gpu .artifacts/channels-t18-final
-.venv/Scripts/python.exe tests/user_channels_ui_check.py .artifacts/user-channels-ui-t18-final
-```
-
-16 CPU/GPU scenarios cover definition validation, masks and standard anchors,
-group opacity, graph/data maps, managed color independence, strokes/cancel/undo,
-portable reopen/replay/resize, sparse arbitrary packing, stale shader manifests,
-independent F0/gloss/coat behavior, physical surface picking, old v4 saves, tiled
-paint/replay/cache/export and real Blender references. 16 desktop assertions
-exercise actual creation, enable/value editing, effects, previews, UV painting,
-component selection, export preparation, reopen/resize, binding/model controls
-and derived shader templates. Screenshots were inspected.
-
-Final regression evidence is recorded in IMPLEMENTATION_STATUS.md. Tests and
-artifacts remain local and ignored; the repository CI remains source-syntax-only.
+Specular/glossiness preview uses the existing GGX direct-light and environment approximation with independent F0 and inverted glossiness. Clearcoat is a second GGX lobe (dielectric F0=.04, own roughness, attenuates the base). This is a bounded preview, not exact Blender/Unreal/Unity BRDF equivalence. Transmission, scattering and anisotropy are not implemented. Delivery conventions are in [delivery](DELIVERY.md).

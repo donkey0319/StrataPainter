@@ -1,9 +1,6 @@
-# Painter compatibility workspace: implementation and remaining scope
+# Painter-compatible workspace
 
-See the [YouTube workflow audit and proposed edits](YOUTUBE_WORKFLOW_AUDIT.md) for stitching, wear, outlines and ribbons.
-
-November 2, 2026. Companion to [the UX reference](SUBSTANCE_PAINTER_UX_REFERENCE.md).
-This is an implementation increment, not certification of full Substance Painter parity.
+Interactions modeled on Substance 3D Painter. Remaining gaps are in [STATUS](STATUS.md).
 
 ## Artist-facing changes
 
@@ -36,30 +33,3 @@ New modules:
 
 - `strata/exportsettings.py`: validation of inert export metadata.
 - `strata/ui/export.py`: graphical editing over the existing manifest API.
-
-## Reference screenshots and verification boundaries
-
-The owner's Painter subscription is expired. Reference research therefore uses online Adobe material, not the installed application's licensed runtime. The inspected [viewport illustration](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/viewport/viewport), [layer-stack documentation](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/layer-stack) and [12.2 baking illustrations](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/release-notes/version-12-2) establish structure and interactions. Some manual illustrations predate the current release. They do not establish pixel dimensions or installed-build defaults. Adobe images are linked, not bundled in the repository.
-
-Local private checks cover rotated coordinate inverses/matrices, GPU paint and wireframe alignment, resolution replay and portable restoration, saved export configuration, invalid metadata rejection, atomic forest moves, and actual UI gestures. Existing UV, effect, export and transaction checks were also exercised. New screenshots include painting/baking, mask effects, graphical packing/results, and scaled export dialogs. Tests and evidence remain ignored and unindexed.
-
-The final combined results are recorded in IMPLEMENTATION_STATUS.md after completion. Focused evidence is under `.artifacts/painter-ux-contracts-qualified/` and `.artifacts/painter-ux-ui-qualified/`. These are local evidence paths, not distributed artifacts.
-
-## Remaining requirements: do not mark these complete
-
-| Area | Remaining work or evidence |
-|---|---|
-| Full visual identity | Exact typography/icon metrics, complete menu ordering, every selection/hover state and representative artist migration sessions remain unmeasured. |
-| Polygon Fill 12.2 | Quad-loop/partial-loop tools, topology-flow feedback, complete hit-test/through-selection behavior and tool-specific blend parity remain beyond the existing triangle/polygon/island/part fills. |
-| Dedicated baking visualization | Current native correction fields and map diagnostics are exposed; Adobe's deformed green cage overlay, full high/low/cage visualization and automatic rebake behavior are not reproduced. |
-| Transform manipulators | W/E/R/Q operate the existing fill transform. Full world/object-space translation/rotation/scale gizmos, size controls and surface snapping remain unavailable. |
-| Brush edge cases | The documented low-flow baseline failure remains. Exact resumed-stroke accumulation, temporary modifier semantics, all tablet modes and specialist brush math need additional reference fixtures. |
-| Advanced authoring | Editable native paths/ribbons/text retain their documented bounded representation; complete Painter path/tangent/particle/dynamic-stroke equivalence is not claimed. |
-| Tiled tools | Existing exclusions for tiled clone/smudge/quick masks and some raster imports remain; see architecture/T14_ACCEPTANCE.md. |
-| Shader/rendering | Order-independent transparency, scattering/transmission/anisotropy, full displacement/tessellation, all custom shader formats and Iray parity are not implemented by this increment. |
-| Adobe ecosystem | Proprietary Substance graph evaluation, arbitrary `.spp` fidelity, all starter assets and licensed render backends require their real supported runtimes and reference corpus. |
-| Resource UX | The existing native/Substance shelves remain separate sources. Full library breadcrumbs, all resource family filters, favorites and every viewport/material-slot drop modifier need further work. |
-| Delivery | Existing filename safety and manifest packing remain. All Adobe output formats, PSD layer export, all external DCC setup integrations and USD workflows are not implied. |
-| Hardware/release | Physical stylus, other-platform runtime, frozen packaging and representative production assets remain separate qualification gates. |
-
-Future agents should take the next bounded requirement from this table, reproduce the current behavior, extend the existing implementation and attach engine/UI/save/export evidence. A reserved shortcut, screenshot resemblance or source-level API is insufficient evidence of complete functionality.

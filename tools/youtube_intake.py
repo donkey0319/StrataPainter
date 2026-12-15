@@ -37,7 +37,7 @@ def intake(link):
     report = f"docs/videos/{key}.md"
     matches = []
     for path in sorted(DOCS.rglob("*.md")):
-        if key in path.read_text(encoding="utf-8") and path.name != "YOUTUBE_FEATURE_TRACKER.md":
+        if key in path.read_text(encoding="utf-8"):
             matches.append(path.relative_to(DOCS.parent).as_posix())
     return {
         "video_id": key,

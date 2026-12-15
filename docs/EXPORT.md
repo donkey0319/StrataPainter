@@ -53,9 +53,6 @@ higher-resolution output replays native tile dabs and resamples imported bases.
 The same staged publication and rollback rules apply to the whole tile batch.
 Tiled desktop authoring UI remains pending; see architecture/TILES.md.
 
-Run `python tests/export_check.py` for CPU packing, validation, file-output and fault-injection checks. Run `python tests/export_ui_check.py .artifacts/export-ui` with a real window/OpenGL context to verify the dialog, preview and GPU output together.
-
-
 T19 adds genuine mesh/material delivery separately from these map templates:
 portable Blender bundles, automatic target node setup, real GLB mesh/material
 interchange and an optional Cycles renderer. See DELIVERY.md and EXTENSIONS.md.

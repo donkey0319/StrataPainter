@@ -147,8 +147,7 @@ added as streaming adapters in `ai_providers.py`, using the same Strata tool ser
   fresh offscreen rendering and provider questions.
 
 No project schema or renderer changes are required. Core engine and batch behavior
-continue through the existing extension API. Documentation and live-session
-qualification are recorded in IMPLEMENTATION_STATUS.md. Packaging support,
+continue through the existing extension API. Packaging support,
 other-platform runtime and broader visual/artistic quality remain separate gates.
 
 Provider protocol references: [Codex App Server](https://learn.chatgpt.com/docs/app-server),

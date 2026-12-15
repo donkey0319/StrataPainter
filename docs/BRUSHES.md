@@ -71,52 +71,10 @@ ordinary projects remain v3, and independent mask-paint projects remain v4.
 Portable resource packaging already covers image alpha, stencil and projection
 paths. Raster results retain their existing undo/save/export behavior.
 
-## Qualification and handoff
+## Limits
 
-- Prerequisites consumed: verified T02 resource packaging, T03 stroke undo and
-  transactions, T04 seven-channel storage, and the current T06 v4 mask-paint code.
-- `tests/brush_check.py --gpu .artifacts/brush-t07-final`: seven CPU/GPU scenarios
-  cover normalization/fallback/native dispatch, legacy brush dictionaries,
-  pressure size and flow coverage, stroke opacity/undo, seeded repeatability,
-  frozen sizing, alpha inversion, all seven projection channels, portable reopen,
-  continued painting, seven exported channels, backface rejection and a wrapped
-  sphere stroke covering both sides of the U seam. Coverage tolerance is .025;
-  saved/repeated raster arrays are exact; linear export evaluation tolerance is
-  1e-5 for 32-bit EXR.
-- `tests/brush_ui_check.py .artifacts/brush-ui-t07-final`: actual widgets and
-  viewport gestures cover controls, alpha selection/inversion, pressure size,
-  opacity, seven image slots and isolated clear, pressure begin/move routing,
-  seed capture, undo/redo, portable save/reopen, mouse fallback and export.
-  Image-dialog results are injected; native OS file-picker interaction is untested.
-  Screenshots: `brush.png`, `jitter.png`, `tablet.png`; assertions in `results.json`.
-- Native environment: Windows CPython 3.13.14, OpenGL 3.3-compatible RTX 4050,
-  existing `.venv` launched through the approved execution path. CPU input checks
-  are included in CI; remote CI execution and other GPU platforms are unverified.
-- Final regression logs are `.artifacts/t07-final-*.log`. The feature suite also
-  checks stencil placement, mirror/radial strokes, clone and smudge. The known
-  baseline low-flow accumulation failure remains separate work.
-- Changed source: `strata/app.py`, `strata/tablet.py`, `strata/layers.py`,
-  `strata/painter.py`, `strata/engine.py`. Checks: `tests/brush_check.py`,
-  `tests/brush_ui_check.py`, CPU CI workflow. No dependency added, commit or release
-  created. Existing uncommitted work retained.
-- Next: T08 may use the same pressure/seed engine API while adding UV input;
-  T09 may proceed with its existing prerequisites. Keep tablet capture independent
-  of brush evaluation. Before claiming tablet hardware support, perform the manual
-  check below.
+Windows Ink pressure only; Linux/macOS and WinTab use mouse pressure 1.0. Physical tablet hardware is unverified. Keep tablet capture independent of brush evaluation.
 
-## Physical tablet smoke check (not run)
+## Manual tablet check (not yet run)
 
-Enable Windows Ink in the tablet driver. Open a paint layer, enable Pressure size
-and Pressure flow, set minimum size .1 and minimum flow 0, and paint with light
-then firm contact. Confirm the panel reports `pen` with changing values, light
-strokes are narrower/fainter, and an ordinary mouse immediately reports `mouse`
-at 1.0. Lift/recontact, leave the window, switch focus and return; verify no stuck
-stroke or stale pressure. Undo/redo, save/reopen, continue painting and export.
-Record device/driver versions and actual results before adding hardware evidence.
-
-Native API references checked during implementation: Microsoft
-[POINTER_PEN_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-pointer_pen_info),
-[POINTER_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-pointer_info),
-[WM_POINTERUPDATE](https://learn.microsoft.com/en-us/windows/win32/inputmsg/wm-pointerupdate),
-[SetWindowLongPtrW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptrw),
-and [GLFW native access](https://www.glfw.org/docs/latest/group__native.html).
+Enable Windows Ink. On a paint layer enable Pressure size/flow (min size .1, min flow 0). Light vs firm strokes must differ; the panel shows `pen`, and a mouse immediately reports `mouse` at 1.0. Lift/recontact, leave and refocus the window: no stuck stroke or stale pressure. Then undo/redo, save/reopen, paint and export. Record device/driver versions.

@@ -1,7 +1,6 @@
 # T14 tile contract and current integration boundary
 
-T14 is verified locally for authored/imported multi-tile layouts; see
-[T14 acceptance](T14_ACCEPTANCE.md) for plan traceability, evidence and audited limits.
+Verified locally for authored/imported multi-tile layouts; limits are at the end.
 Material-owned storage, batch UV painting, detached evaluation,
 native persistence, resize and UDIM delivery have Engine APIs. A Material tiles
 browser now provides a UV grid, isolation, diagnostics, image assignment and
@@ -205,29 +204,13 @@ They survive native resize and portable packaging, including source deletion.
 Project resource relinking updates sequence paths with one reversible resource
 edit. External bake-map sequences remain a separate pending workflow.
 
-## Evidence and remaining work
+## Limits
 
-tests/tiles_check.py: eight CPU contracts plus four offscreen GPU scenarios pass.
-CPU checks include 80 deterministic random crossing triangles and area conservation.
-The GPU proof uses the existing baker surface pass and native UV painter on both
-sides of 1001/1002, with continuous coverage and matching color. AO/thickness are
-disabled in this proof: final baking must retain occluders from all tiles.
-Cache tests cover eviction, pinned-budget failure, material isolation, all three
-texture precisions, partial upload failure/retry and complete tracked-texture cleanup.
-Backing save/load retains 1001/1002/1011 and separate-material pixels exactly;
-corrupt checksums and duplicate tile identities reject before GPU allocation.
-Evidence: .artifacts/tiles-t14-foundation/raster-results.json and t14-tiles-foundation.log.
-
-tests/material_tiles_check.py adds fifty-three native GPU checks: boundary painting,
-undo, independent masks, repeated portable reopen, exact resized-vs-direct pixels,
-detached evaluation, staged mesh revision/checkpoint recovery, corrupt-load/OOM
-preservation, material isolation, tile-local anchors, atomic export, portable image
-sequences, missing tiles, relink undo/redo, all-channel erase, projection view
-continuity, clear/mask fill history and tracked project texture cleanup.
-CPU export planning runs in export_check.py.
-Cache checks include exact eviction/restore, metadata invalidation, save without
-authored pins, complete tracked texture cleanup, managed color/data previews and
-rejection of invalid operation viewport dimensions before mutation.
+- Tiled clone, smudge and quick masks, cross-material instances and tiled clipboard forest copies reject explicitly. Same-material layer/group duplication works.
+- Revisions require unchanged UVs, topology and material assignments.
+- Fill-image sequences cover the seven built-in channels; external mesh-map sequences and tile-aware raster shelf assets are guarded.
+- Height-normal gutters work on covered, locally continuous edges; hard/disconnected borders clamp. Blur/warp/filter neighborhoods remain tile-local.
+- Automatic multi-tile chart packing is in [UV preparation](../UV_PREPARATION_SCALE.md).
 
 ## Tile browser and preview cache
 
@@ -261,17 +244,6 @@ after shortcut/view edits and keeps displayed cache pages pinned through draw
 submission, then releases leases in a finally block. It never frees a queued
 thumbnail as a side effect of the same frame's undo/redo.
 
-tests/tiles_ui_check.py has sixty-three actual UI assertions for enable, idle reuse,
-zoom/pan/fit, cross-boundary canvas input, frozen brush values, Escape, undo/redo,
-isolation, typed image assignment/removal, diagnostics and portable save. Screenshot
-visually reviewed, including tiles-3d.png, tiles-2d.png, tiles-live-uv.png and tiles-live-3d.png.
-Checks include live cross-boundary pixels before release, one history entry,
-Escape restoration and missing-brush-resource recovery. Actual 3D gestures reach
-both tiles before release, commit once and cancel without history. Physical
-tablet sampling and other GPU platforms remain unqualified.
-Desktop checks also exercise actual mesh picking/material sampling and polygon
-fill across all three tile addresses with one undo entry and pixel restoration.
-
 ## Main 2D grid
 
 The main 2D view uses the material-output cache at the same viewport resolution
@@ -290,12 +262,6 @@ only to color/emissive. Missing-tile diagnostics are explicit and clear on repai
 UV lookup returns global coordinates for covered tiled geometry. Paint, erase,
 base masks, independent paint-mask effects and projection update while held.
 Clone, smudge, quick mask and symmetry remain guarded.
-
-GPU checks cover distinct tile pixels, unused-cell background, nonzero framebuffer
-origins, global UV lookup, managed color/data output and missing-resource reports.
-Actual UI checks verify the three tile images, wheel/pan/frame controls and reuse
-of the 3D cache during navigation. tiles-2d.png was visually reviewed. Legacy UV
-UI/paint behavior remains regression-tested separately.
 
 ## Main 3D viewport and material-output cache
 
@@ -331,20 +297,6 @@ color/data scene output, save with populated caches, missing-resource retry
 suppression and cleanup after partial cache OOM. Height-derived normals use valid
 neighbor strips on locally continuous surface edges. Outer, disconnected and
 ambiguous edges clamp. General cross-tile filter neighborhoods remain unqualified.
-
-A real 1024-to-2048 native boundary stroke matches direct 2048 authoring exactly
-(maximum absolute error 0), with four store evictions under a 40 MiB tile budget.
-The tracked texture peak is 923 MiB for this fixture; this excludes buffers/driver
-allocations and is not a total VRAM measurement. Evidence:
-.artifacts/material-tiles-t14-final/native-replay-1k-2k.json. This does not qualify
-the desktop workflow or all-channel 4K workloads.
-
-A separate live surface fixture also matches 1024-to-2048 replay against direct
-2048 authoring exactly (maximum error 0). Its transient accumulation store evicts
-five times under a 96 MiB resident limit. The isolated tracked texture peak is
-958 MiB, excluding buffers/driver allocations. Evidence:
-.artifacts/material-tiles-t14-final/surface-replay-1k-2k.json. This qualifies the
-color-channel surface fixture, not all-channel 4K or large production assets.
 
 Extensions outside the verified T14 acceptance contract:
 

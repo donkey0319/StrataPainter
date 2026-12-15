@@ -81,27 +81,4 @@ No new archive version is required: multi-tile raster projects use existing v9
 (or a later version required by their other features). Both packaging recipes
 include the readable external unwrap worker; frozen execution remains a T20 gate.
 
-Initial single-tile qualification: seven CPU/runtime scenarios cover real mixed-material OBJ input,
-exact preservation, both installed Blender methods, degenerate/nonmanifold errors,
-paint/save/reopen, delivered UV/source coordinates, equal physical-repeat pixels
-on differently sized assets, and prepared-UV transactional reimport. Eight actual
-UI assertions cover inspection, creation, units, physical-repeat undo/reopen and
-mesh/map delivery. Screenshot inspected. Local evidence: .artifacts/uvprep-t21-final/
-and .artifacts/uvprep-ui-t21-final/. Other platforms/Blender versions and Assimp's
-full import-format corpus remain unqualified.
-
 Backend API reference: [Blender UV operators](https://docs.blender.org/api/current/bpy.ops.uv.html).
-
-Multi-tile extension (November 2, 2026): seven additional CPU/Blender/GPU
-scenarios verify deterministic and angle-seam allocation, both Blender methods,
-11-page row wrapping, nonoverlapping generated chart interiors, resolution-aware
-padding, exact fixed UVs on either page, separate materials, failed-budget source
-preservation, automatic tiled project creation, per-page painting, undo/redo,
-portable pixel equality, OBJ UVs, UDIM map names and transactional revision
-acceptance/rejection. The desktop suite now has twelve assertions, including the
-actual new-project and revision budget controls. Guarded CPU checks import no GL
-or UI backend. Tests and evidence stay local and ignored.
-
-Final combined regression evidence: `.artifacts/t21-final/report.json`.
-Focused evidence: `.artifacts/uvprep-tiles-t21-qualified/`,
-`.artifacts/t21-tiles-qualified.log`, `.artifacts/uvprep-ui-t21-extension-focused/`.

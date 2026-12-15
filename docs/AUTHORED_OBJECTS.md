@@ -92,21 +92,6 @@ Authored objects, warp or decal settings activate project v12 only when used. Or
 independent-mask projects without journals remain v4; ordinary tiles v9, advanced bakes
 v10 and procedural/import data v11 remain unchanged when no T17 data is present.
 
-## Qualification
+## Limits
 
-- `tests/authored_check.py --gpu .artifacts/authored-t17-final`: 14 scenarios (four
-  CPU contracts and ten GPU scenarios). Includes anchor/profile/schema validation,
-  region/overlap rejection, exact projective corner mapping, path/label edits after
-  portable reopen and resize, direct-resolution text reference equality, camera-stable
-  ribbon UVs, tile boundaries, explicit clipping, font loss/relink/undo, mask bypass,
-  supported/rejected mesh revisions and the existing one-shot helper.
-- `tests/authored_ui_check.py .artifacts/authored-ui-t17-final`: 12 actual desktop
-  assertions for point capture/movement/undo, font selection, editable portable text,
-  shared warp gesture/undo, decal controls and resolution regeneration. Screenshots
-  visually reviewed; widget coordinates account for native pixel rounding.
-- The final regression and focused repair results are in IMPLEMENTATION_STATUS.md.
-  Native references and screenshots remain under `.artifacts/authored*-t17-*`.
-
-Qualification is local Windows/RTX 4050 and small reference layouts. Arbitrary topology/
-UV reprojection, automatic seam traversal, spline/geodesic editing, region holes, complex
-script shaping, production-scale object stacks and other GPU platforms remain unqualified.
+Arbitrary topology/UV reprojection, automatic seam traversal, spline/geodesic editing, region holes, complex script shaping and production-scale object stacks are unsupported or unqualified.

@@ -187,8 +187,7 @@ dependencies and supports relinking. Opening a `.strata.bakN` file restores it a
 project. Saved bake caches preserve high-poly detail when source geometry is unavailable, with diagnostics;
 relink or clear unavailable sources before rebaking. See [persistence and recovery](docs/PERSISTENCE.md).
 
-The [implementation status](docs/IMPLEMENTATION_STATUS.md) records completed work, local verification and known
-test failures. The [agent implementation plan](docs/STRATA_PAINTER_IMPLEMENTATION_PLAN.md) describes remaining work.
+Developer and agent documentation starts at [docs/README.md](docs/README.md); [status](docs/STATUS.md) lists open work.
 
 Texture-set settings can resize the selected set. Replacements are staged before the live set changes;
 failure preserves its pixels and history. A successful resize clears global undo history, as stated beside
@@ -341,43 +340,12 @@ See [setup, tools, privacy and limits](docs/AI_ASSISTANT.md).
 
 ## Tests
 
-```
-python tests/headless_check.py out      # engine only, offscreen (EGL on Linux)
-python tests/ui_smoke.py out            # opens the real window, drives a stroke, screenshots
-python tests/ui_logic_check.py          # drives shortcuts, mouse, layer actions through the real UI
-python tests/ui_tour.py out             # screenshots of the main UI states (add --size 1280x720 --scale 1.5)
-python tests/substance_check.py         # read + convert every Painter smart material / mask / sample project found
-python tests/substance_check.py --render out    # ... and render some of them on the GPU
-python tests/substance_ui_check.py out [folder] [file.spp]   # Substance tab, smart masks, .spp import dialog
-python tests/identity_check.py          # persistent IDs and legacy anchor migration, CPU only
-python tests/transactions_check.py --gpu out  # actual undo/cancel, shared storage and resource pixels
-python tests/transaction_ui_check.py out      # real slider, Escape, multi-selection and display gestures
-python tests/channel_check.py --gpu out      # all seven channels through paint, save/reopen and export
-python tests/channel_ui_check.py out         # seven-channel controls and independent opacity gestures
-python tests/material_check.py --gpu out     # bitmap/projection authoring and failure-safe set resizing
-python tests/material_ui_check.py out        # assemble, edit, save/reopen and export an external PBR material
-python tests/effects_check.py --gpu out      # ordered paint effects, anchors, copies and archive storage
-python tests/effects_ui_check.py out         # effect editors, paint targeting, geometry and ID picking
-python tests/brush_check.py --gpu out        # pressure, seeded jitter, seam/backface and portable projection
-python tests/brush_ui_check.py out           # advanced brush controls, pressure routing and save/export
-python tests/uv_check.py --gpu out           # native UV tools, coordinates, overlap policy and diagnostics
-python tests/uv_ui_check.py out              # actual 2D/split/scaled gestures, mask persistence and export
-python tests/bake_controls_check.py --gpu out # bake rollback, external maps, native dependencies and display
-python tests/authored_check.py --gpu out # persistent paths/ribbons/regions, portable fonts and projective decals
-python tests/authored_ui_check.py out    # actual point placement, label editing and shared warp gestures
-python tests/procedural_import_check.py --gpu out # native graphs, source metadata and resumable import replay
-python tests/procedural_import_ui_check.py out    # actual graph editor and import continuation controls
-python tests/substance_compatibility.py out --render # curated available Painter fixtures and native references
-python tests/advanced_bake_check.py --gpu out # named pairing, cages, sampling and painted correction fields
-python tests/advanced_bake_ui_check.py out    # actual source controls, correction paint and portable reopen
-python tests/bake_ui_check.py out             # native shelf, high-poly bake, environment and portable delivery
-python tests/memory_check.py --gpu out         # sparse storage, region undo, budgets and canonical instances
-python tests/memory_ui_check.py out            # real budget controls and graceful viewport allocation failure
-```
+The test suite is kept local (`tests/` is git-ignored). See [docs/TESTING.md](docs/TESTING.md) for the
+qualification runner, per-area check scripts and the known baseline failure.
 
 ## Known limits
 
-- Multiple material-based texture sets and layer folders are supported. Materials can own UDIM tiles with cached 3D/2D views, live surface/UV paint/erase/masks/projection, height-normal edge continuity, polygon fill, independent duplication, image sequences and atomic delivery. T14's authored-layout workflow is verified locally; advanced tool, instancing, topology and workload limits are explicit in [tile acceptance](docs/architecture/T14_ACCEPTANCE.md).
+- Multiple material-based texture sets and layer folders are supported. Materials can own UDIM tiles with cached 3D/2D views, live surface/UV paint/erase/masks/projection, height-normal edge continuity, polygon fill, independent duplication, image sequences and atomic delivery. T14's authored-layout workflow is verified locally; advanced tool, instancing, topology and workload limits are explicit in [the tile contract](docs/architecture/TILES.md).
 - Advanced brush controls, stencils, mirror/radial symmetry and effect editors are available.
   Windows Ink pressure capture is implemented; physical tablet hardware remains unverified.
   Linux/macOS and legacy WinTab devices use mouse pressure 1.0. See [brush qualification](docs/BRUSHES.md).
@@ -416,8 +384,5 @@ loading and failure behavior. Particle simulation brushes and Unreal/Unity setup
 integrations remain unclaimed. Frozen delivery builds have not been qualified.
 
 
-Local qualification and release readiness are tracked separately. See
-[validation lanes and reproducible evidence](docs/VALIDATION.md) and
-[release/manual gates](docs/RELEASE_GATES.md). The test suite and generated evidence
-remain local and ignored; public CI checks source syntax only. Physical tablet,
-other-platform runtime and frozen-package claims require their own qualification.
+Release gates and local qualification are in [testing](docs/TESTING.md). The test suite and generated
+evidence remain local and ignored; public CI checks source syntax only.

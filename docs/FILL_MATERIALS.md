@@ -55,5 +55,4 @@ is rejected; duplicate the layer into independent storage before resizing it.
 
 Projection settings, maps and channel configuration are saved with the project.
 Use portable save to collect referenced bitmaps and normal export templates to
-deliver the resulting PBR textures. Qualification results belong in
-IMPLEMENTATION_STATUS.md; this document describes the authoring workflow.
+deliver the resulting PBR textures.

@@ -65,31 +65,6 @@ library and exporter rather than a separate material pipeline.
   available. CPU alpha definitions moved unchanged to `strata/alphas.py`, with
   old resource-module names re-exported; CPU brush serialization needs no GL.
 
-## Evidence and handoff
+## Limits
 
-- `tests/bake_controls_check.py --gpu .artifacts/bake-t09-final`: eight CPU/GPU
-  scenarios cover semantic validation, actual generator consumption of imported
-  AO, invalid-assignment rollback, portable maps/rebake, all-set failure/cancel,
-  independent settings across all-set controller/save/reopen, map selection and
-  undo, environment failure/undo/display persistence, and native dependency
-  collection after deleting originals.
-- `tests/bake_ui_check.py .artifacts/bake-ui-t09-final`: 21 actual UI assertions
-  cover saving/reapplying editable weathering on a second mesh with distinct
-  pixels, real shelf drag/drop, material/mask/brush/template saves, staged source
-  management/cancel, real high-to-low bake with hit coverage, identical results
-  with/without progress rendering, external-map assignment/preview, environment
-  and emissive/alpha controls, portable reopen and export. Native file-dialog
-  results are injected. Native, bake and display screenshots visually reviewed.
-- Final regression includes 11 UV, 27 transaction, 13 persistence and 6 effect
-  scenarios, frozen v2/all 16 reference maps and portable v3 roundtrip. Full feature
-  suite remains 101/102 with the known low-flow failure. An empty-field legacy
-  serialization mismatch was fixed and affected legacy/persistence/bake checks
-  rerun; no fixture or assertion was weakened. Logs `.artifacts/t09-final-*.log`.
-- Windows CPython 3.13 / RTX 4050; no new dependency. Physical tablet, native OS
-  picker and other GPU platforms remain unqualified. CPU map validation added to
-  CI; remote execution unverified. Single agent, existing local changes retained,
-  no commit/release. T10 is next; retained bake undo snapshots count toward its
-  memory-budget work. Higher-level cage/skew correction remains T15.
-
-T15 source pairing, custom cages, supersampling, diagnostic colors and paintable
-correction fields are documented in [advanced baking](ADVANCED_BAKING.md).
+Native OS file pickers are not exercised by tests. Cage/skew correction, pairing and supersampling are in [advanced baking](ADVANCED_BAKING.md).
