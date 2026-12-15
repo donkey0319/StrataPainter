@@ -17,8 +17,11 @@ SEL_BG = (0.36, 0.37, 0.39)         # selected rows, tabs, active buttons
 SEL_BG_HI = (0.43, 0.44, 0.46)      # ... hovered
 SEL_BG_SOFT = (0.27, 0.28, 0.30)    # secondary selection (multi-select)
 PAINT_COL = (0.74, 0.76, 0.80)      # paint-layer tag colour
-FILL_COL = (0.85, 0.70, 0.40)       # fill-layer tag colour
-WARN_COL = (0.95, 0.70, 0.35)
+FILL_COL = (0.58, 0.72, 0.86)       # fill-layer tag colour (cool, so it never reads as a warning)
+WARN_COL = (0.95, 0.70, 0.35)       # amber is reserved for warnings
+PRIMARY = (0.18, 0.40, 0.68)        # the one main action of a dialog or panel
+PRIMARY_HI = (0.22, 0.49, 0.80)
+PRIMARY_ACTIVE = (0.15, 0.34, 0.58)
 TEXT_DIM = (0.55, 0.57, 0.60)
 
 _icons_loaded = False
@@ -42,7 +45,7 @@ def apply_theme():
     s.item_inner_spacing = V2(5, 4)
     s.window_padding = V2(8, 8)
     s.scrollbar_size = 12
-    s.grab_min_size = 9
+    s.grab_min_size = 6
     s.indent_spacing = 14
     s.window_menu_button_position = imgui.Dir.none   # no tiny docking menu arrow on each tab bar
     C = imgui.Col_
@@ -69,9 +72,36 @@ def apply_theme():
         s.set_color_(k, V4(*v))
     s.set_color_(C.modal_window_dim_bg, V4(0.0, 0.0, 0.0, 0.45))
     s.set_color_(C.check_mark, acc)
-    # slider grabs sit under the value text, so they stay mid grey to keep the numbers readable
-    s.set_color_(C.slider_grab, V4(0.50, 0.51, 0.53, 1.0))
-    s.set_color_(C.slider_grab_active, V4(0.62, 0.63, 0.65, 1.0))
+    # slider grabs sit under the value text: keep them narrow and dark so the number stays readable
+    # (text on the grab is about 5:1 at rest, 3.5:1 while dragging)
+    s.set_color_(C.slider_grab, V4(0.36, 0.37, 0.40, 1.0))
+    s.set_color_(C.slider_grab_active, V4(0.46, 0.47, 0.50, 1.0))
+
+
+def primary_button(label: str, size=None) -> bool:
+    """A dialog's main action, filled with the primary colour; other buttons stay neutral."""
+    imgui.push_style_color(imgui.Col_.button, V4(*PRIMARY, 1.0))
+    imgui.push_style_color(imgui.Col_.button_hovered, V4(*PRIMARY_HI, 1.0))
+    imgui.push_style_color(imgui.Col_.button_active, V4(*PRIMARY_ACTIVE, 1.0))
+    try:
+        return imgui.button(label, size) if size is not None else imgui.button(label)
+    finally:
+        imgui.pop_style_color(3)
+
+
+def floating_frame():
+    """Separate the current floating window from the panels under it: a lighter edge and a soft shadow
+    drawn just outside its rectangle, so text underneath never seems to run into it."""
+    dl = imgui.get_window_draw_list()
+    p, sz = imgui.get_window_pos(), imgui.get_window_size()
+    q = V2(p.x + sz.x, p.y + sz.y)
+    dl.push_clip_rect_full_screen()
+    steps = 8
+    for i in range(1, steps + 1):
+        a = 0.30 * (1.0 - i / (steps + 1)) ** 2
+        dl.add_rect(V2(p.x - i, p.y - i + 2), V2(q.x + i, q.y + i + 2), col32(0, 0, 0, a), 4.0 + i, 1.0)
+    dl.add_rect(p, q, col32(0.36, 0.37, 0.40), 0.0, 1.0)
+    dl.pop_clip_rect()
 
 
 chat_fonts = {}

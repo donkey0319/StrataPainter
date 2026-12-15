@@ -9,7 +9,7 @@ from imgui_bundle import imgui
 from ..output import exporter as texture_exporter
 from ..bake.baker import BakeSettings
 from ..geometry.mesh import BUILTIN_MESHES, load_mesh
-from ..ui.theme import V2
+from ..ui.theme import V2, primary_button
 try:
     from imgui_bundle import portable_file_dialogs as pfd
 except Exception:  # pragma: no cover
@@ -66,7 +66,7 @@ class DialogsMixin:
             self.bake_ui.source_controls(bs)
             if len(e.sets) > 1:
                 _, self.bake_all = imgui.checkbox("Bake every texture set", self.bake_all)
-            if imgui.button("Bake", V2(120 * s, 0)):
+            if primary_button("Bake", V2(120 * s, 0)):
                 settings = BakeSettings.from_dict(copy.deepcopy(bs.to_dict()))
                 all_sets = bool(self.bake_all and len(e.sets) > 1)
                 def job():
@@ -83,7 +83,7 @@ class DialogsMixin:
             imgui.text("Close the current project?")
             if self._close_unsaved:
                 imgui.text_disabled("Changes since the last save will be lost unless you save.")
-            if imgui.button("Save and close", V2(130 * s, 0)):
+            if primary_button("Save and close", V2(130 * s, 0)):
                 self._save(background=True, on_success=self._close_project)
                 imgui.close_current_popup()
             imgui.same_line()
@@ -101,7 +101,7 @@ class DialogsMixin:
             imgui.text(f"Save changes to {name} before closing?")
             imgui.text_disabled("Your changes will be lost if you don't save them.")
             imgui.spacing()
-            if imgui.button("Save", V2(110 * s, 0)) or imgui.is_key_pressed(imgui.Key.enter):
+            if primary_button("Save", V2(110 * s, 0)) or imgui.is_key_pressed(imgui.Key.enter):
                 imgui.close_current_popup()
                 self._save(background=True, on_success=self._quit_now)
             _tip("Save the project, then quit. Cancelling the file dialog keeps Strata open.")
@@ -126,7 +126,7 @@ class DialogsMixin:
         imgui.set_next_window_pos(center, imgui.Cond_.appearing, V2(0.5, 0.5))
         if imgui.begin_popup_modal("Replace Project", None, auto)[0]:
             imgui.text("Save your changes before switching projects?")
-            save = imgui.button("Save and Continue")
+            save = primary_button("Save and Continue")
             imgui.same_line()
             discard = imgui.button("Discard Changes")
             imgui.same_line()
@@ -222,7 +222,7 @@ class DialogsMixin:
             ok = not from_file or bool(self.new_path)
             if not ok:
                 imgui.begin_disabled()
-            if imgui.button("OK", V2(120 * s, 0)):
+            if primary_button("OK", V2(120 * s, 0)):
                 res = RESOLUTIONS[self.new_res_idx]
                 if from_file:
                     path = self.new_path
@@ -274,7 +274,7 @@ class DialogsMixin:
                                 "generators are approximated with Strata's own. A report lists what changed.")
             imgui.pop_text_wrap_pos()
             self.import_ui.budgets()
-            if imgui.button("Import", V2(120 * s, 0)):
+            if primary_button("Import", V2(120 * s, 0)):
                 set_index = self.spp_set
                 self._request_replacement(lambda: self._import_spp(info, set_index))
                 imgui.close_current_popup()
@@ -361,7 +361,7 @@ class DialogsMixin:
             if sys.platform == "win32":
                 _, self.export_open_folder = imgui.checkbox("Open the folder when done", self.export_open_folder)
             imgui.begin_disabled(manifest is None)
-            if imgui.button("Export", V2(120 * s, 0)):
+            if primary_button("Export", V2(120 * s, 0)):
                 try:
                     settings = self.export_ui.snapshot()
                     files = texture_exporter.write_export_manifest(self.engine, manifest)

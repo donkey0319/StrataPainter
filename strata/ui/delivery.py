@@ -1,7 +1,7 @@
 """Native mesh/material delivery, using the same backend as the batch API."""
 from pathlib import Path
 from imgui_bundle import imgui,portable_file_dialogs as pfd
-from .theme import V2
+from .theme import V2, primary_button
 from ..output import delivery
 
 
@@ -42,7 +42,7 @@ class DeliveryUI:
                 imgui.text_wrapped("Real indexed mesh, material assignments and embedded PNG textures. Requires declared source units. Supports metallic/roughness and clearcoat; Blender bundles preserve other workflows.")
             imgui.text_wrapped("Blender is the qualified target. Unreal and Unity setup integrations are not claimed.")
             imgui.begin_disabled(not self.path or self.app.pending is not None)
-            if imgui.button("Export delivery"):self.export()
+            if primary_button("Export delivery"):self.export()
             imgui.end_disabled()
             if self.last_path:imgui.text_wrapped("Saved: "+self.last_path)
             imgui.separator();imgui.text_wrapped("Optional offline Cycles rendering is available through: python -m strata render bundle.zip render.png")

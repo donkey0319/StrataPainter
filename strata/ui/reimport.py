@@ -1,6 +1,6 @@
 """Artist-visible mesh mapping, staged comparison, commit/cancel and checkpoint recovery."""
 from imgui_bundle import imgui
-from .theme import V2
+from .theme import V2, primary_button
 
 
 class MeshRevisionUI:
@@ -173,7 +173,7 @@ class MeshRevisionUI:
                 imgui.text_wrapped(message)
             imgui.end_child()
             imgui.text_wrapped("Commit clears GPU undo history and writes a portable pre-reimport checkpoint. Restore it with File > Restore Pre-reimport Project.")
-            if imgui.button("Commit mesh revision"):
+            if primary_button("Commit mesh revision"):
                 self.app._run_busy("Committing mesh revision...", self.commit)
                 imgui.close_current_popup()
             imgui.same_line()

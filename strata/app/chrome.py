@@ -7,7 +7,7 @@ from ..paint.painter import TOOL_PAINT, TOOL_SMUDGE
 from ..material.presets import SMART_MATERIALS
 from ..render.renderer import DISPLAY_MODES
 from ..ui.theme import (ACCENT, ICON, V2, V4,
-                       WARN_COL)
+                       WARN_COL, floating_frame)
 try:
     from imgui_bundle import portable_file_dialogs as pfd
 except Exception:  # pragma: no cover
@@ -300,6 +300,8 @@ class ChromeMixin:
             imgui.set_next_window_size(V2(w, h), imgui.Cond_.first_use_ever)
             vis, opened = imgui.begin(name, True)
             if vis:
+                if not imgui.is_window_docked():
+                    floating_frame()
                 fn()
             imgui.end()
             if not opened:

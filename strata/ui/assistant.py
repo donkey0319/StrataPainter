@@ -21,7 +21,7 @@ from ..ai.bridge import Bridge
 from ..ai.providers import AgentRun
 from ..ai.tools import StrataTools, capture_size
 from .chat_text import ChatText
-from .theme import ICON, V2, V4, col32
+from .theme import ICON, V2, V4, col32, primary_button
 
 
 class Conversation:
@@ -452,11 +452,8 @@ class Conversation:
             imgui.same_line()
         imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + max(0, imgui.get_content_region_avail().x - 72*s))
         imgui.begin_disabled(self.busy or not self.prompt.strip() or not self.document)
-        imgui.push_style_color(imgui.Col_.button, V4(.18, .4, .68, 1))
-        imgui.push_style_color(imgui.Col_.button_hovered, V4(.22, .49, .8, 1))
-        if imgui.button("Send", V2(72*s, 0)) or submit:
+        if primary_button("Send", V2(72*s, 0)) or submit:
             self.send()
-        imgui.pop_style_color(2)
         imgui.end_disabled()
 
 
