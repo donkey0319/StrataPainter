@@ -22,6 +22,16 @@ BLENDER_SCRIPTS = (
 )  # keep in step with the datas list in packaging/strata.spec
 EXTERNAL_MODULES = {"strata." + name[:-3].replace("/", ".") for name in BLENDER_SCRIPTS}
 # Native packages the window needs at runtime; PyInstaller cannot infer all of them.
+# Fonts loaded by path in strata/ui/theme.py and strata/ui/chat_text.py.
+UI_FONTS = (
+    "Roboto/Roboto-Regular.ttf",
+    "Roboto/Roboto-Bold.ttf",
+    "Roboto/Roboto-RegularItalic.ttf",
+    "Roboto/Roboto-BoldItalic.ttf",
+    "Font_Awesome_6_Free-Solid-900.otf",
+    "latex/latinmodern-math.clm1",
+    "latex/latinmodern-math.otf",
+)
 RUNTIME_PACKAGES = ("moderngl", "glcontext", "glfw", "imgui_bundle", "OpenGL", "numpy", "PIL")
 
 
@@ -57,8 +67,11 @@ def run(report: str | None) -> int:
     try:
         import imgui_bundle
 
-        fonts = list(Path(imgui_bundle.__file__).parent.rglob("*.ttf"))
-        record(bool(fonts), f"data imgui_bundle fonts ({len(fonts)})")
+        # Probe exact paths: macOS .app bundles keep data behind directory
+        # symlinks, which a recursive glob would not follow.
+        fonts = Path(imgui_bundle.__file__).parent / "assets" / "fonts"
+        for name in UI_FONTS:
+            record((fonts / name).is_file(), f"data imgui_bundle/assets/fonts/{name}")
     except Exception:
         record(False, "data imgui_bundle fonts", traceback.format_exc())
 
