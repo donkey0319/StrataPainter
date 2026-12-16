@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import copy
 import os
-import sys
 import traceback
 from imgui_bundle import imgui
+from ..core.system import open_in_file_manager
 from ..output import exporter as texture_exporter
 from ..bake.baker import BakeSettings
 from ..geometry.mesh import BUILTIN_MESHES, load_mesh
@@ -358,8 +358,7 @@ class DialogsMixin:
                 imgui.text_wrapped(problem)
             imgui.end_child()
             imgui.text_wrapped("Larger outputs regenerate procedural fills and supported native paint. Legacy/imported raster bases and clone/smudge checkpoints are resampled.")
-            if sys.platform == "win32":
-                _, self.export_open_folder = imgui.checkbox("Open the folder when done", self.export_open_folder)
+            _, self.export_open_folder = imgui.checkbox("Open the folder when done", self.export_open_folder)
             imgui.begin_disabled(manifest is None)
             if primary_button("Export", V2(120 * s, 0)):
                 try:
@@ -369,8 +368,11 @@ class DialogsMixin:
                     self.export_results = ["Written: " + str(path) for path in files]
                     self.export_results_requested = True
                     self.msg(f"Exported {len(files)} maps to {self.export_dir}")
-                    if self.export_open_folder and sys.platform == "win32":
-                        os.startfile(self.export_dir)  # noqa
+                    if self.export_open_folder:
+                        try:
+                            open_in_file_manager(self.export_dir)
+                        except OSError as error:
+                            self.msg(f"Exported, but could not open the folder: {error}")
                 except Exception as e:
                     traceback.print_exc()
                     self.export_results = ["Export failed: " + str(e)]

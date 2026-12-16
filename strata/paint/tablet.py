@@ -6,7 +6,7 @@ platforms, devices without pressure, and ordinary mice use pressure 1.0.
 from __future__ import annotations
 
 import math
-import sys
+from ..core.system import WINDOWS
 
 
 class TabletInput:
@@ -25,7 +25,7 @@ class TabletInput:
         self.pressure, self.source = 1.0, "mouse"
 
     def attach(self, window):
-        if sys.platform != "win32":
+        if not WINDOWS:  # Windows Ink backend; other OSes keep the mouse fallback
             return
         try:
             import glfw

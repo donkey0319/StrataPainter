@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import numpy as np
 
+from ..core.system import hidden_process_options
+
 UNITS = {"unspecified": None, "m": 1., "cm": .01, "mm": .001, "in": .0254, "ft": .3048}
 
 
@@ -192,7 +194,7 @@ def prepare_mesh(mesh, uv_settings=None, source_unit=None):
         process = subprocess.run([executable, "--background", "--factory-startup", "--python",
                                   str(Path(__file__).with_name("unwrap_worker.py")), "--", str(source), str(output)],
                                  env=environment, capture_output=True, text=True, timeout=180,
-                                 creationflags=0x08000000 if os.name == "nt" else 0)
+                                 **hidden_process_options())
         if process.returncode or not output.is_file():
             raise ValueError("Blender UV preparation failed: " + (process.stderr or process.stdout)[-1400:])
         with np.load(output, allow_pickle=False) as data:

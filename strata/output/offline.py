@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from ..core.system import hidden_process_options
 from .bundleio import validate_archive
 
 
@@ -33,7 +34,7 @@ def render_bundle(bundle, output, size=512, samples=32, backend="blender_cycles"
     with tempfile.TemporaryDirectory(prefix="strata-offline-",dir=root) as temporary:
         work=Path(temporary);image=work/"render.png";environment=os.environ.copy()
         environment.update(BLENDER_USER_CONFIG=str(work/"config"),BLENDER_USER_SCRIPTS=str(work/"scripts"))
-        process=subprocess.run([status["executable"],"--background","--factory-startup","--python",str(Path(__file__).with_name("blender_delivery.py")),"--",str(bundle),"--render",str(image),"--size",str(size),"--samples",str(samples)],env=environment,capture_output=True,text=True,timeout=timeout,creationflags=0x08000000 if os.name=="nt" else 0)
+        process=subprocess.run([status["executable"],"--background","--factory-startup","--python",str(Path(__file__).with_name("blender_delivery.py")),"--",str(bundle),"--render",str(image),"--size",str(size),"--samples",str(samples)],env=environment,capture_output=True,text=True,timeout=timeout,**hidden_process_options())
         if process.returncode or not image.is_file():raise RuntimeError("Blender render failed: "+(process.stderr+process.stdout)[-1800:])
         from .delivery import _publish
         _publish(destination,lambda path:path.write_bytes(image.read_bytes()))

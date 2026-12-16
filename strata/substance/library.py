@@ -11,11 +11,12 @@ import glob
 import hashlib
 import os
 import queue
-import sys
 import threading
 from dataclasses import dataclass
 
 import numpy as np
+
+from ..core.system import application_dirs, documents_dirs, steam_library_dirs
 
 THUMB_PX = 128
 KIND_EXT = {".spsm": "smart_material", ".spmsk": "smart_mask"}
@@ -32,33 +33,20 @@ class LibraryItem:
 
 def default_roots():
     """(label, folder) pairs where Painter keeps shelf content on this machine."""
-    home = os.path.expanduser("~")
-    docs = [os.path.join(home, "Documents")]
-    if sys.platform == "win32":
-        try:
-            import ctypes.wintypes
-            buf = ctypes.create_unicode_buffer(260)
-            ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf)   # CSIDL_PERSONAL
-            if buf.value and buf.value not in docs:
-                docs.insert(0, buf.value)
-        except Exception:
-            pass
     roots = []
-    for d in docs:
+    for d in documents_dirs():
         roots += [("Your assets", os.path.join(d, "Adobe", "Adobe Substance 3D Painter", "assets")),
                   ("Your assets", os.path.join(d, "Allegorithmic", "Substance Painter", "shelf"))]
-    installs = []
-    if sys.platform == "win32":
-        for pf in {os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramW6432", "")}:
-            if pf:
-                installs += [os.path.join(pf, "Adobe", "Adobe Substance 3D Painter", "resources"),
-                             os.path.join(pf, "Allegorithmic", "Substance Painter", "resources")]
-        installs += glob.glob(r"C:\Program Files (x86)\Steam\steamapps\common\Substance 3D Painter*\resources")
-    elif sys.platform == "darwin":
-        installs += ["/Applications/Adobe Substance 3D Painter/Adobe Substance 3D Painter.app/Contents/Resources",
-                     "/Applications/Adobe Substance 3D Painter.app/Contents/Resources"]
-    else:
-        installs += ["/opt/Adobe/Adobe_Substance_3D_Painter/resources", "/opt/Allegorithmic/Substance_Painter/resources"]
+    # Every known layout under every application folder of this OS; missing ones are skipped.
+    layouts = ("Adobe/Adobe Substance 3D Painter/resources",                                    # Windows
+               "Allegorithmic/Substance Painter/resources",
+               "Adobe Substance 3D Painter/Adobe Substance 3D Painter.app/Contents/Resources",  # macOS
+               "Adobe Substance 3D Painter.app/Contents/Resources",
+               "Adobe/Adobe_Substance_3D_Painter/resources",                                    # Linux
+               "Allegorithmic/Substance_Painter/resources")
+    installs = [os.path.join(app, layout) for app in application_dirs() for layout in layouts]
+    for steam in steam_library_dirs():
+        installs += glob.glob(os.path.join(glob.escape(str(steam)), "Substance 3D Painter*", "resources"))
     for inst in installs:
         roots.append(("Starter assets", os.path.join(inst, "starter_assets")))
         roots.append(("Starter assets", os.path.join(inst, "shelf", "allegorithmic")))

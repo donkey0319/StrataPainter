@@ -1,7 +1,6 @@
 """Machine-local provider sign-in. Only exit codes cross the UI boundary."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import queue
 import subprocess
@@ -9,7 +8,8 @@ import sys
 import threading
 import time
 
-from .providers import find_agent, hidden_process_options
+from ..core.system import hidden_process_options, is_native_executable
+from .providers import find_agent
 
 
 def login_required(message):
@@ -44,7 +44,7 @@ class Account:
                     results.put("unsupported")
                     return
                 cli = find_agent(executable)
-                if not cli or (os.name == "nt" and Path(cli).suffix.lower() != ".exe"):
+                if not cli or not is_native_executable(cli):
                     results.put("missing")
                     return
                 codex = self.provider == "Codex"

@@ -138,8 +138,8 @@ python -m strata capabilities
 python -m strata render export/asset.zip export/render.png --size 512 --samples 32
 ```
 
-The `blender_cycles` backend discovers `STRATA_BLENDER`, PATH or the existing
-Windows Blender installation. It starts Blender with `--background --factory-startup`,
+The `blender_cycles` backend discovers `STRATA_BLENDER`, PATH or a default Blender
+install on Windows, macOS or Linux. It starts Blender with `--background --factory-startup`,
 uses isolated task configuration/scripts, imports the same delivery bundle, frames
 it and renders with Cycles. A PNG is atomically published after successful rendering.
 The JSON result names the actual destination and backend/version. Render limits

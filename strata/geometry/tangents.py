@@ -2,10 +2,16 @@
 import copy
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import numpy as np
+
+from ..core.system import find_program, hidden_process_options
+
+# Default install layouts, relative to the OS's application folders.
+BLENDER_INSTALLS = ("Blender Foundation/Blender*/{exe}",        # Windows installer
+                    "Blender*.app/Contents/MacOS/Blender",      # macOS
+                    "blender*/{exe}", "{exe}")                  # Linux tarball, snap
 
 
 def blender_path():
@@ -14,12 +20,7 @@ def blender_path():
         if not Path(configured).is_file():
             raise ValueError("STRATA_BLENDER does not identify an executable")
         return configured
-    found = shutil.which("blender")
-    if found:
-        return found
-    root = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Blender Foundation"
-    candidates = sorted(root.glob("Blender */blender.exe"), reverse=True) if root.exists() else []
-    return str(candidates[0]) if candidates else None
+    return find_program("blender", BLENDER_INSTALLS)
 
 
 def mikk_mesh(mesh):
@@ -38,7 +39,7 @@ def mikk_mesh(mesh):
         result = subprocess.run([executable, "--background", "--factory-startup", "--python",
                                  str(Path(__file__).with_name("blender_worker.py")), "--", str(source), str(output)],
                                 capture_output=True, text=True, env=environment, timeout=120,
-                                creationflags=0x08000000 if os.name == "nt" else 0)
+                                **hidden_process_options())
         if result.returncode or not output.is_file():
             raise RuntimeError("Blender tangent calculation failed: " + (result.stderr or result.stdout)[-1200:])
         with np.load(output, allow_pickle=False) as data:

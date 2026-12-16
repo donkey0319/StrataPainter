@@ -15,6 +15,8 @@ Static checks (always run, stdlib only, nothing in the repo is imported):
                      requirement is pinned in packaging/constraints.txt
   8. blender files - every strata module that imports bpy is shipped as data
                      by both PyInstaller specs and listed in the self-check
+  9. os portability - OS tests, OS-only APIs and hardcoded OS paths appear only
+                     in strata/core/system.py (and the listed platform backends)
 
 The ui lane runs the tracked verification/ui scenarios. If tests/qualify.py exists (it is git-ignored and stays local),
 it is run with the requested lanes in --development mode. The documented
@@ -206,6 +208,37 @@ def check_blender_files() -> None:
     report("blender files", problems)
 
 
+# Only these files may branch on the OS or touch OS-only APIs. Everything else
+# calls strata.core.system, so behaviour is defined for Windows, macOS and Linux.
+OS_LAYER = {"strata/core/system.py"}
+OS_BACKENDS = {"strata/paint/tablet.py"}  # Windows Ink; other OSes use the documented fallback
+OS_PATTERNS = [
+    (r"\bos\.name\b|\bsys\.platform\b|\bplatform\.(system|win32_ver|mac_ver)\(", "OS test"),
+    (r"\b(msvcrt|winreg|fcntl|windll|WinDLL)\b|\bstartfile\(|CREATE_NO_WINDOW|0x08000000", "OS-only API"),
+    (r"[\"'][A-Za-z]:[\\\\/]", "drive-letter path"),
+    (r"[\"'](WINDIR|SystemRoot|ProgramFiles[^\"']*|ProgramW6432)[\"']", "Windows-only variable"),
+    (r"\.(exe|bat|cmd)[\"']", "Windows-only executable name"),
+    (r"[\"']/(Applications|opt/homebrew|usr/local)\b", "OS-specific install path"),
+]
+
+
+def check_os_portability() -> None:
+    problems = []
+    files = python_sources() + sorted((ROOT / "verification").rglob("*.py"))
+    for path in files:
+        name = path.relative_to(ROOT).as_posix()
+        if name in OS_LAYER or name == "tools/verify.py":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            code = line.split("#", 1)[0]
+            for pattern, what in OS_PATTERNS:
+                if name in OS_BACKENDS and what == "OS-only API":
+                    continue
+                if re.search(pattern, code):
+                    problems.append(f"{name}:{number}: {what}; use strata/core/system.py")
+    report("os portability", problems)
+
+
 def run_local_suite(lanes: list[str]) -> int:
     qualify = ROOT / "tests/qualify.py"
     if not qualify.exists():
@@ -237,6 +270,7 @@ def main() -> int:
     check_code_map()
     check_dependencies()
     check_blender_files()
+    check_os_portability()
 
     local_rc = 0 if args.static else run_local_suite(args.lanes)
     if not args.static and "ui" in args.lanes:

@@ -1,11 +1,11 @@
 """Opt-in desktop RPC. Never publish this capability to assistant/MCP clients."""
 from inspect import signature
 import json
-import os
 
 import glfw
 import numpy as np
 
+from ..core.system import lock_file
 from .bridge import Bridge
 from .connect import publish, revoke
 from ..ui.desktop_control import Panel, command
@@ -174,13 +174,7 @@ class DesktopBridge(Bridge):
 def lock_session(stream):
     # An OS lock releases on crash, so stale credentials can be replaced safely.
     try:
-        if os.name == "nt":
-            import msvcrt
-            stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file(stream)
     except OSError as error:
         raise RuntimeError("Session already in use. Choose another --session") from error
 

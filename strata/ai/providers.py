@@ -11,39 +11,30 @@ import subprocess
 import sys
 import threading
 
+from ..core.system import (application_dirs, executable_name, hidden_process_options, is_native_executable,
+                           process_group_options, store_package_dir, terminate_tree, user_bin_dirs)
 from .tools import GUIDE
 
-
-def hidden_process_options():
-    return {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+__all__ = ["find_agent", "hidden_process_options"]
 
 
 def find_agent(executable):
     """Resolve native installations even when launched without a terminal's PATH."""
     found = shutil.which(executable)
-    if executable not in ("codex", "claude") or (found and os.name != "nt"):
+    if executable not in ("codex", "claude") or (found and is_native_executable(found)):
         return found
-    filename = executable + (".exe" if os.name == "nt" else "")
-    native = shutil.which(filename) or shutil.which(str(Path.home() / ".local" / "bin" / filename))
-    if native:
-        return native
-    if os.name != "nt":
-        # A desktop launcher may not inherit the user's interactive shell PATH.
-        for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/Applications/Codex.app/Contents/Resources"):
-            native = shutil.which(str(Path(directory) / filename))
-            if native:
-                return native
-    if os.name == "nt" and executable == "codex":
-        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-        try:
-            package = subprocess.run(
-                [str(powershell), "-NoProfile", "-NonInteractive", "-Command",
-                 "(Get-AppxPackage OpenAI.Codex).InstallLocation"],
-                capture_output=True, text=True, timeout=8, **hidden_process_options())
-            if not package.returncode and package.stdout.strip():
-                return shutil.which(str(Path(package.stdout.strip()) / "app/resources/codex.exe"))
-        except (OSError, subprocess.SubprocessError):
-            pass
+    filename = executable_name(executable)
+    # A desktop launcher may not inherit the user's interactive shell PATH.
+    candidates = [filename] + [str(directory / filename) for directory in user_bin_dirs()]
+    if executable == "codex":
+        candidates += [str(app / "Codex.app" / "Contents" / "Resources" / filename) for app in application_dirs()]
+        store = store_package_dir("OpenAI.Codex")  # Windows Store install, outside PATH
+        if store:
+            candidates.append(str(store / "app" / "resources" / filename))
+    for candidate in candidates:
+        native = shutil.which(candidate)
+        if native and is_native_executable(native):
+            return native
     return found
 
 
@@ -88,7 +79,7 @@ class AgentRun:
 
     def stop(self):
         self.cancelled.set()
-        # Windows must terminate the spawned MCP child too; don't block the UI.
+        # Terminate the spawned MCP child too; don't block the UI.
         threading.Thread(target=self._terminate, daemon=True).start()
 
     def _terminate(self):
@@ -96,16 +87,7 @@ class AgentRun:
             process = self.process
             if process is None or process.poll() is not None:
                 return
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               **hidden_process_options())
-            else:
-                import signal
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+            terminate_tree(process)
 
     def mcp_config(self):
         # mcp.py is also directly executable, so no import-path assumptions.
@@ -117,8 +99,8 @@ class AgentRun:
             executable = find_agent(self.executable)
             if not executable:
                 raise RuntimeError(f"Cannot find {self.executable}. Install/sign in to {self.provider}, or set its executable path in Settings.")
-            if sys.platform == "win32" and Path(executable).suffix.lower() in (".cmd", ".bat"):
-                raise RuntimeError("Choose the native agent .exe, not a .cmd/.bat wrapper")
+            if not is_native_executable(executable):
+                raise RuntimeError("Choose the agent's native executable, not a wrapper script")
             if getattr(sys, "frozen", False):
                 raise RuntimeError("Embedded agents currently require Strata's Python source installation")
             # Claude session lookup is scoped to cwd. Keep it stable per project,
@@ -126,9 +108,7 @@ class AgentRun:
             self.workspace.mkdir(parents=True, exist_ok=True)
             with nullcontext(str(self.workspace.resolve())) as cwd:
                 command = self.codex_command(executable) if self.provider == "Codex" else self.claude_command(executable)
-                options = hidden_process_options()
-                if os.name != "nt":
-                    options["start_new_session"] = True
+                options = process_group_options()
                 with self.lock:
                     if self.cancelled.is_set():
                         return

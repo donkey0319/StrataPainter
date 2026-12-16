@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-from .providers import find_agent, hidden_process_options
+from ..core.system import console_python, hidden_process_options, is_native_executable
+from .providers import find_agent
 from .tools import specifications
 
 
@@ -28,14 +28,11 @@ def register(provider, executable, directory):
     if getattr(sys, "frozen", False):
         raise RuntimeError("Connect requires Strata's Python source installation.")
     cli = find_agent(executable)
-    if not cli or (os.name == "nt" and Path(cli).suffix.lower() != ".exe"):
+    if not cli or not is_native_executable(cli):
         raise RuntimeError(f"Install {provider}'s native CLI or choose its executable under Settings.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private(directory / "tools.json", {"tools": specifications()})
-    python = Path(sys.executable)
-    if python.name.lower() == "pythonw.exe":
-        python = python.with_name("python.exe")
-    command = str(python)
+    command = str(console_python())
     args = ["-I", str(Path(__file__).resolve().with_name("mcp.py")), "--live", str(directory)]
     # Registrations made before the adapter moved to strata/ai/mcp.py are ours: replace them.
     legacy = ["-I", str(Path(__file__).resolve().parents[1] / "ai_mcp.py"), "--live", str(directory)]

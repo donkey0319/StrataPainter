@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 import numpy as np
 from ...core.imageio import FORMATS, EXT
+from ...core.system import has_invalid_path_characters
 from ...stack.userchannels import is_user
 from .templates import COLOR_SOURCES, OUTPUT_TEMPLATES, PAD, PADDING, SOURCES, _LEGACY, load_template
 from .pixels import _expand
@@ -102,7 +103,7 @@ def build_export_manifest(engine, folder: str, template="Unreal Engine (Packed)"
     folder = os.path.abspath(os.fspath(folder))
     if "\x00" in folder or (os.path.exists(folder) and not os.path.isdir(folder)):
         raise ValueError("Export folder is invalid or is a file")
-    if os.name == "nt" and re.search(r'[<>:"|?*\x00-\x1f]', os.path.splitdrive(folder)[1]):
+    if has_invalid_path_characters(folder):
         raise ValueError("Export folder contains invalid characters")
     parent = folder
     while not os.path.exists(parent):

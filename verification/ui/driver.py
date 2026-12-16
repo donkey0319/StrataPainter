@@ -3,7 +3,6 @@
 import ast
 from contextlib import contextmanager, ExitStack
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -57,12 +56,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def fixture_font():
-    """Arial on Windows (keeps local evidence stable), else a TTF shipped with imgui_bundle."""
+    """A TTF shipped with imgui_bundle, so every OS renders the same text fixtures."""
     import imgui_bundle
 
-    arial = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "arial.ttf"
-    if arial.is_file():
-        return arial
     return Path(imgui_bundle.__file__).parent / "assets" / "fonts" / "Roboto" / "Roboto-Regular.ttf"
 
 
