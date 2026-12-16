@@ -22,7 +22,7 @@ Python 3.12 or 3.13, ModernGL (OpenGL 3.3), GLFW, imgui-bundle, numpy. `python r
 | UDIM tiles | `udim/tiles.py`, `udim/tilestore.py`, `udim/tilecache.py`, `udim/tilepreview.py`, `udim/tilestroke.py`, `udim/materialtiles/` | [architecture/TILES](architecture/TILES.md) |
 | Color, tangents, math, OS services | `core/color.py`, `core/imageio.py`, `core/mathutil.py`, `core/system.py`, `geometry/tangents.py` (+ `geometry/blender_worker.py` for MikkTSpace) | [architecture/COLOR](architecture/COLOR.md) |
 | Mesh, reimport, UV prep | `geometry/mesh.py`, `geometry/reimport.py`, `geometry/uvprep.py`, `geometry/unwrap_worker.py` | [MESH_REVISIONS](MESH_REVISIONS.md), [UV_PREPARATION_SCALE](UV_PREPARATION_SCALE.md) |
-| Save/load, recovery | `project/projectio.py`, `project/resources.py`, `output/bundleio.py` | [PERSISTENCE](PERSISTENCE.md) |
+| Save/load, recovery | `project/projectio.py`, `project/archivecodec.py`, `project/resources.py`, `output/bundleio.py`, `core/parallel.py` | [PERSISTENCE](PERSISTENCE.md) |
 | Export | `output/exporter/`, `output/exportsettings.py`, `ui/export.py` | [EXPORT](EXPORT.md) |
 | Delivery, batch, extensions | `output/delivery.py`, `output/blender_delivery.py`, `output/offline.py`, `cli.py`, `output/extensions.py` | [DELIVERY](DELIVERY.md), [EXTENSIONS](EXTENSIONS.md) |
 | Substance import | `substance/`: `spfile.py`, `qt.py`, `hbo.py`, `assbin.py` decode files; `convert/` builds layers; `importer.py` is the entry point; `replay.py` + `session.py` replay strokes; `apply.py`, `report.py`, `library.py` | [PROCEDURAL_IMPORTS](PROCEDURAL_IMPORTS.md) |

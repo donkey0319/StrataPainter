@@ -8,6 +8,7 @@ import weakref
 from . import shaders as S
 from ..geometry.mesh import Mesh, VERTEX_FORMAT, VERTEX_ATTRS
 from ..project.memory import MemoryBudget
+from ..core.parallel import convert
 
 _NP = {"f2": np.float16, "f4": np.float32, "f1": np.uint8}
 
@@ -72,8 +73,11 @@ class GPU:
             if arr.size == comps:  # constant fill
                 arr = np.broadcast_to(arr.reshape(1, 1, comps), (size[1], size[0], comps))
             if dtype == "f1" and arr.dtype != np.uint8:
-                arr = np.clip(arr, 0, 1) * 255 + 0.5
-            data = np.ascontiguousarray(arr, _NP[dtype]).tobytes()
+                data = convert(arr, lambda a: np.clip(a, 0, 1) * 255 + 0.5, _NP[dtype])
+            elif arr.dtype != _NP[dtype] or not arr.flags.c_contiguous:
+                data = convert(arr, lambda a: a, _NP[dtype])
+            else:
+                data = arr
         token = self.memory.reserve(int(size[0]) * int(size[1]) * comps * np.dtype(_NP[dtype]).itemsize, purpose)
         try:
             t = self.ctx.texture(size, comps, data=data, dtype=dtype)
@@ -248,6 +252,20 @@ class GPU:
         data = fbo.read(components=comps, dtype="f4")
         fbo.release()
         return np.frombuffer(data, np.float32).reshape(tex.size[1], tex.size[0], comps)
+
+    def read_as(self, tex: moderngl.Texture, dtype) -> np.ndarray:
+        """Writable (H, W, C) array of `dtype`, row 0 = bottom. Half/float textures read
+        in their own format skip the float32 round trip; others convert on all cores."""
+        dtype = np.dtype(dtype)
+        if tex.dtype not in ("f2", "f4") or np.dtype(_NP[tex.dtype]) != dtype:
+            return convert(self.read(tex), lambda a: a, dtype)
+        out = np.empty((tex.size[1], tex.size[0], tex.components), dtype)
+        fbo = self.ctx.framebuffer([tex])
+        try:
+            fbo.read_into(out, components=tex.components, dtype=tex.dtype)
+        finally:
+            fbo.release()
+        return out
 
     def read_bytes(self, tex: moderngl.Texture, dtype: str) -> bytes:
         """Raw texture contents (row 0 = bottom) in a GL readback dtype such as "f2"."""

@@ -94,13 +94,13 @@ class PersistenceMixin:
                 from ..stack.userchannels import descriptor
                 for channel in (descriptor(key) for key in lay.tex):
                     if channel.key in lay.tex:
-                        arrays[f"{prefix}_{channel.key}"] = self.gpu.read(lay.tex[channel.key]).astype(
-                            np.dtype(channel.paint_dtype))
+                        arrays[f"{prefix}_{channel.key}"] = self.gpu.read_as(lay.tex[channel.key],
+                                                                             channel.paint_dtype)
             if lay.mask_tex is not None:
-                arrays[f"{prefix}_mask"] = self.gpu.read(lay.mask_tex).astype(np.float16)
+                arrays[f"{prefix}_mask"] = self.gpu.read_as(lay.mask_tex, np.float16)
             for effect in lay.mask_effects:
                 if effect.kind == "paint" and effect.tex is not None:
-                    arrays[f"effect_{effect.pid}"] = self.gpu.read(effect.tex).astype(np.float16)
+                    arrays[f"effect_{effect.pid}"] = self.gpu.read_as(effect.tex, np.float16)
             d["children"] = [ser(c, f"{prefix}c{i}") for i, c in enumerate(lay.children)]
             return d
 
@@ -115,8 +115,10 @@ class PersistenceMixin:
                 if texture is not None:
                     key = f"bake{si}_{name}"
                     arrays[key] = self.gpu.read(texture)
-                    cache[name] = {"array": key, "dtype": texture.dtype,
-                                   "sha256": hashlib.sha256(arrays[key].tobytes()).hexdigest()}
+                    cache[name] = {"array": key, "dtype": texture.dtype}
+            for record, digest in zip(cache.values(),
+                                      projectio.archivecodec.sha256_many(arrays[r["array"]] for r in cache.values())):
+                record["sha256"] = digest
             sd["cache"] = {"maps": cache, "hp_hits": float(ts.bakes.hp_hits),
                            "source_hashes": list(getattr(ts.bakes, "_source_hashes", [])),
                            "baked_settings": copy.deepcopy(getattr(ts.bakes, "_settings_snapshot", {}))}

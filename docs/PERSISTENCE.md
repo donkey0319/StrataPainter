@@ -23,8 +23,32 @@ on the graphics thread, then compress, write and verify the archive on a worker.
 The window continues rendering a save-stage/elapsed-time overlay; editing and
 project replacement wait for completion. Save-before-close, quit and replacement
 continue only after verified publication. Failures retain unsaved state and show
-the save-error dialog. Snapshot capture still briefly occupies the graphics
-thread, and large archives can take tens of seconds to finish.
+the save-error dialog. Snapshot capture still briefly occupies the graphics thread.
+
+## Archive speed
+
+`data.npz` stays a standard npz, so `np.load` and older Strata builds read new
+saves. `project/archivecodec.py` writes it with level-1 deflate in 4 MiB chunks
+compressed on the shared CPU pool (`core/parallel.py`), concatenated into one valid
+deflate stream per member, with a private ZIP extra field (ID 0x5354) listing chunk
+sizes so opening inflates the chunks in parallel. Members without that field
+(NumPy-written or older saves) inflate as single streams, in parallel with each
+other. Every member is checked against its CRC-32, exact size and a deflate-ratio
+bound before use.
+
+Compressed members are cached in memory (LRU, 512 MiB) by their exact `.npy`
+header and the SHA-256 of their bytes, so a save only compresses arrays that
+changed since the last save or open. Opening fills the cache from chunked members
+and from single-stream members up to 64 MiB; larger single streams are re-chunked
+in the background, and are cached only if their bytes did not change meanwhile.
+Validation hashes bake caches, checks finiteness and checks journal checkpoints in
+parallel; a checkpoint whose bytes were already validated is not decoded again.
+
+Timing scales with project data. A 2048² project with eight float32 bake maps and
+a painted layer (632 MB of arrays, a 42 MB file) opens in about 0.7 s and saves in
+about 0.8 s on a 16-thread desktop CPU. Check a real project with
+`python -m verification.archive --project P.strata --budget 1.0`; it never
+writes P.
 
 The synchronous engine API remains available. Integrations can call
 `prepare_save(path, portable=False, commit=True)` on the graphics thread, pass the
@@ -101,8 +125,10 @@ Failed manual project saves show a dialog with the destination when available
 and the error. The project remains open so you can choose a different destination
 with Save As or retry after resolving the error.
 
-Saving writes a sibling temporary archive, validates it, flushes it, and replaces
-the destination only after success. With `backups=N`, previous archives rotate
+Saving validates the snapshot when it is captured, writes a sibling temporary
+archive, flushes it, re-reads it and requires the member list, metadata and every
+byte of the data member to match what was encoded, then replaces the destination
+only after success. With `backups=N`, previous archives rotate
 through `.bak1` to `.bakN`. The existing destination remains present if the new
 archive cannot be written or published. Autosaves use this same writer and always
 collect portable resources without changing the user's saved/modified marker.

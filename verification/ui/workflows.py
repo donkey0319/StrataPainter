@@ -1,10 +1,15 @@
 """Editor, modal, filesystem and persistence integration checks."""
 
+import io
 from pathlib import Path
 import time
 import zipfile
 
+import numpy as np
+
 from PIL import Image
+
+from strata.project import archivecodec
 
 from .driver import require
 
@@ -171,6 +176,15 @@ def persistence(d):
         d.key("Ctrl+S")
         wait_save(d)
         require(path.is_file() and not e.modified, "Background save")
+        with zipfile.ZipFile(path) as archive:
+            packed = archive.read("data.npz")
+        with np.load(io.BytesIO(packed), allow_pickle=False) as legacy:
+            fast = archivecodec.decode_npz(packed, retain=False)
+            require(
+                list(fast) == legacy.files
+                and all(np.array_equal(fast[k], legacy[k]) and fast[k].dtype == legacy[k].dtype for k in fast),
+                "Saved project data is not a standard npz",
+            )
         previous = e.mesh
         a._on_drop(a.window, [str(path)])
         d.frames(6)

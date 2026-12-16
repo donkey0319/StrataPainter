@@ -5,7 +5,6 @@ Resource IDs describe immutable bytes, not mutable layer identities.
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import io
 import json
@@ -17,6 +16,8 @@ import tempfile
 import zipfile
 
 import numpy as np
+
+from . import archivecodec
 
 VERSION = 16
 _HASH = re.compile(r"^[a-f0-9]{64}$")
@@ -90,7 +91,7 @@ def resource_slots(meta):
 
 def package_resources(meta, project_path, portable=False, previous=(), builtin_alphas=()):
     """Return copied metadata, embedded blobs, and live resource diagnostics."""
-    out = copy.deepcopy(meta)
+    out = archivecodec.tree_copy(meta)
     previous = {r.get("resolved"): r for r in previous}
     records, blobs, diagnostics = {}, {}, []
     root = Path(project_path).resolve().parent
@@ -205,7 +206,7 @@ def validate(meta, arrays):
         from .journal import Journal
         if version < 7:
             raise ValueError("Native paint journals require version 7")
-        Journal.load(meta["journal"], arrays)
+        Journal.load(meta["journal"], arrays, check_only=True)
     if meta.get("color"):
         from ..core.color import ColorSettings
         color = meta["color"]
@@ -360,6 +361,7 @@ def validate(meta, arrays):
                 raise ValueError(f"Invalid mask array {pid}")
             nodes(layer.get("children", []), res,materials)
             completed.add(pid)
+    hashed = []
     for texset in sets:
         identity(texset)
         from ..bake.bakecontrol import DEFAULTS, validate_settings
@@ -405,10 +407,17 @@ def validate(meta, arrays):
             comps = _BAKES[name][0]
             if arrays[key].shape != (res, res, comps) or info.get("dtype") not in ("f1", "f2", "f4"):
                 raise ValueError(f"Invalid baked map dimensions: {name}")
-            if info.get("sha256") and hashlib.sha256(np.ascontiguousarray(arrays[key]).tobytes()).hexdigest() != info["sha256"]:
-                raise ValueError(f"Baked map cache hash mismatch: {name}")
+            if info.get("sha256"):
+                hashed.append((name, key, info["sha256"]))
+    digests = archivecodec.sha256_many(arrays[key] for _, key, _ in hashed)
+    for (name, _, expected), digest in zip(hashed, digests):
+        if digest != expected:
+            raise ValueError(f"Baked map cache hash mismatch: {name}")
     for key, arr in arrays.items():
-        if arr.dtype.kind not in "biuf" or not np.isfinite(arr).all():
+        if arr.dtype.kind not in "biuf":
+            raise ValueError(f"Non-numeric or non-finite array: {key}")
+    for key, finite in zip(arrays, archivecodec.all_finite(arrays.values())):
+        if not finite:
             raise ValueError(f"Non-numeric or non-finite array: {key}")
 
 
@@ -418,8 +427,7 @@ def read_archive(path):
         if len(names) != len(set(names)):
             raise ValueError("Duplicate archive members")
         meta = json.loads(archive.read("project.json"))
-        with np.load(io.BytesIO(archive.read("data.npz")), allow_pickle=False) as values:
-            arrays = {k: values[k].copy() for k in values.files}
+        arrays = archivecodec.decode_npz(archive.read("data.npz"))
         validate(meta, arrays)
         blobs = {}
         resource_ids = set()
@@ -444,7 +452,7 @@ def read_archive(path):
 
 
 def resolve_resources(meta, blobs, path, builtin_alphas=()):
-    out = copy.deepcopy(meta)
+    out = archivecodec.tree_copy(meta)
     temp = tempfile.TemporaryDirectory(prefix="strata_project_") if blobs else None
     records, diagnostics = [], []
     root = Path(path).resolve().parent
@@ -492,8 +500,31 @@ def resolve_resources(meta, blobs, path, builtin_alphas=()):
     return out, records, diagnostics, temp
 
 
+def _verify_written(path, text, data, arrays, blobs):
+    """Re-read a written archive: the member list, both ZIP directories and every byte
+    must match the encoded snapshot. Compressed chunks were CRC-checked when produced
+    or decoded, so a byte-identical file decodes to the snapshot."""
+    with zipfile.ZipFile(path) as archive:
+        if sorted(archive.namelist()) != sorted(["project.json", "data.npz", *blobs]):
+            raise ValueError("Saved archive members do not match the project")
+        if archive.read("project.json") != text:
+            raise ValueError("Saved project metadata does not match")
+        packed = archive.read("data.npz")
+        for name, content in blobs.items():
+            if archive.read(name) != content:
+                raise ValueError(f"Saved resource does not match: {name}")
+    if packed != b"".join(data):
+        raise ValueError("Saved project data does not match")
+    with zipfile.ZipFile(io.BytesIO(packed)) as inner:
+        if inner.namelist() != [key + ".npy" for key in arrays]:
+            raise ValueError("Saved project arrays do not match")
+
+
 def atomic_write(path, meta, arrays, blobs=(), backups=0, progress=None):
-    """Validate a sibling archive and replace only after complete durable write."""
+    """Write a sibling archive of a validated snapshot (see `validate`), verify it
+    decodes back to the same members, and replace the destination only after a
+    complete durable write."""
+    blobs = dict(blobs)
     destination = Path(path).resolve()
     for folder in destination.parents:
         if folder.exists():
@@ -507,18 +538,21 @@ def atomic_write(path, meta, arrays, blobs=(), backups=0, progress=None):
         with os.fdopen(fd, "w+b") as output:
             if progress:
                 progress("Compressing project data")
-            buf = io.BytesIO(); np.savez_compressed(buf, **arrays)
+            text = _json(meta).encode()
+            data = archivecodec.encode_npz(arrays)
             if progress:
                 progress("Writing project archive")
             with zipfile.ZipFile(output, "w", zipfile.ZIP_STORED) as archive:
-                archive.writestr("project.json", _json(meta))
-                archive.writestr("data.npz", buf.getvalue())
-                for name, content in dict(blobs).items():
+                archive.writestr("project.json", text)
+                with archive.open("data.npz", "w", force_zip64=True) as member:
+                    for piece in data:
+                        member.write(piece)
+                for name, content in blobs.items():
                     archive.writestr(name, content)
             output.flush(); os.fsync(output.fileno())
         if progress:
             progress("Verifying saved archive")
-        read_archive(temporary)
+        _verify_written(temporary, text, data, arrays, blobs)
         count = max(0, int(backups))
         if count and destination.is_file():
             if progress:

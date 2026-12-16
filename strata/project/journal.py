@@ -1,12 +1,16 @@
 """Versioned native paint provenance, separate from disposable GPU undo snapshots."""
-import copy
 import hashlib
 import os
 from pathlib import Path
 from ..stack.userchannels import is_user
+import threading
 import uuid
 import zlib
+from collections import OrderedDict
 import numpy as np
+
+from ..core.parallel import pmap
+from .archivecodec import tree_copy
 
 VERSION = 1
 
@@ -18,9 +22,29 @@ def checkpoint_values(pixels):
     if len(content) != size or not decoder.eof or decoder.unused_data:
         raise ValueError("Invalid or oversized native paint checkpoint")
     values = np.frombuffer(content, np.float16).reshape(pixels["shape"])
-    if not np.isfinite(values).all():
+    # Half floats are non-finite exactly when all five exponent bits are set.
+    if (np.frombuffer(content, np.uint16) & 0x7C00).max(initial=0) == 0x7C00:
         raise ValueError("Non-finite paint checkpoint")
     return values
+
+
+_VALID_CHECKPOINTS: OrderedDict = OrderedDict()
+_VALID_LOCK = threading.Lock()
+
+
+def check_checkpoint(pixels):
+    """Validate checkpoint bytes once per process: identical compressed bytes and
+    shape always give the same verdict, and a save/open cycle checks each up to 3x."""
+    key = (tuple(pixels["shape"]), hashlib.blake2b(pixels["data"], digest_size=20).digest())
+    with _VALID_LOCK:
+        if key in _VALID_CHECKPOINTS:
+            _VALID_CHECKPOINTS.move_to_end(key)
+            return
+    checkpoint_values(pixels)
+    with _VALID_LOCK:
+        _VALID_CHECKPOINTS[key] = True
+        while len(_VALID_CHECKPOINTS) > 4096:
+            _VALID_CHECKPOINTS.popitem(last=False)
 
 
 def validate_operation(op):
@@ -221,7 +245,7 @@ class Journal:
                 reachable.add(head)
                 head = self.nodes[head].get("parent")
         # Redo history is session-only. Persist only the active native branches.
-        nodes = {uid: copy.deepcopy(self.nodes[uid]) for uid in self.nodes if uid in reachable}
+        nodes = {uid: tree_copy(self.nodes[uid]) for uid in self.nodes if uid in reachable}
         for uid, node in nodes.items():
             for channel, pixels in node.get("pixels", {}).items():
                 name = "journal_" + uid + "_" + channel
@@ -230,13 +254,22 @@ class Journal:
         return {"version": VERSION, "nodes": nodes, "heads": dict(self.heads)}
 
     @classmethod
-    def load(cls, meta, arrays):
+    def load(cls, meta, arrays, check_only=False):
+        """Validate and build a journal. `check_only` skips the deep copy for callers
+        that discard the result: its nodes then share operations with `meta`."""
         result = cls()
         if not meta:
             return result
         if meta.get("version") != VERSION or not isinstance(meta.get("nodes"), dict) or not isinstance(meta.get("heads"), dict):
             raise ValueError("Unsupported native paint journal")
-        result.nodes, result.heads = copy.deepcopy(meta["nodes"]), dict(meta["heads"])
+        if check_only:
+            nodes = {uid: dict(node, pixels={k: dict(v) for k, v in node.get("pixels", {}).items()})
+                     if isinstance(node, dict) and isinstance(node.get("pixels", {}), dict) else node
+                     for uid, node in meta["nodes"].items()}
+        else:
+            nodes = tree_copy(meta["nodes"])
+        result.nodes, result.heads = nodes, dict(meta["heads"])
+        checkpoints = []
         for uid, node in result.nodes.items():
             if node.get("kind") not in ("checkpoint", "stroke") or not isinstance(node.get("key"), str):
                 raise ValueError("Invalid native paint node")
@@ -252,7 +285,8 @@ class Journal:
                         or max(shape[:2]) > 32768 or shape[2] > 4):
                     raise ValueError("Invalid paint checkpoint dimensions")
                 pixels["data"] = arrays[pixels.pop("array")].tobytes()
-                checkpoint_values(pixels)
+                checkpoints.append(pixels)
+        pmap(check_checkpoint, checkpoints)
         validated = set()
         for uid in result.nodes:
             seen, ancestor = set(), uid
