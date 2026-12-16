@@ -74,17 +74,32 @@ def validate_operation(op):
         if sample["event"] != "break" and not np.isfinite(sample.get("pressure", np.nan)):
             raise ValueError("Invalid native pressure sample")
     shapes = {"hit": (3,), "frame": (3, 3), "rot": (2,), "hit_px": (2,), "hit_uv": (2,), "sym_inv": (4, 4)}
-    for record in op["dabs"]:
-        if type(record.get("view")) is not int or not 0 <= record["view"] < len(op["views"]):
+    fields = set(shapes) | {"radius", "radius_px", "radius_uv", "flow", "occl"}
+    dabs = op["dabs"]
+    for record in dabs:
+        if (not isinstance(record, dict) or type(record.get("view")) is not int
+                or not 0 <= record["view"] < len(op["views"])):
             raise ValueError("Invalid native dab view")
         values = record.get("values", {})
-        if set(values) != set(shapes) | {"radius", "radius_px", "radius_uv", "flow", "occl"}:
+        if not isinstance(values, dict) or set(values) != fields:
             raise ValueError("Invalid native dab fields")
-        for key, shape in shapes.items():
-            array = np.asarray(values[key], dtype=float)
-            if array.shape != shape or not np.isfinite(array).all():
-                raise ValueError("Invalid native dab geometry")
-        if any(not np.isfinite(values[key]) or values[key] < 0 for key in ("radius", "radius_px", "radius_uv", "flow")):
+    if not dabs:
+        return
+    # One array per field across all dabs: the same checks as per-dab arrays,
+    # without thousands of tiny NumPy calls on a long stroke.
+    for key, shape in shapes.items():
+        try:
+            array = np.asarray([record["values"][key] for record in dabs], dtype=float)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid native dab geometry") from None
+        if array.shape != (len(dabs),) + shape or not np.isfinite(array).all():
+            raise ValueError("Invalid native dab geometry")
+    for key in ("radius", "radius_px", "radius_uv", "flow"):
+        try:
+            array = np.asarray([record["values"][key] for record in dabs], dtype=float)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid native dab values") from None
+        if array.shape != (len(dabs),) or not np.isfinite(array).all() or (array < 0).any():
             raise ValueError("Invalid native dab values")
 
 
@@ -254,9 +269,12 @@ class Journal:
         return {"version": VERSION, "nodes": nodes, "heads": dict(self.heads)}
 
     @classmethod
-    def load(cls, meta, arrays, check_only=False):
+    def load(cls, meta, arrays, check_only=False, operations_validated=False):
         """Validate and build a journal. `check_only` skips the deep copy for callers
-        that discard the result: its nodes then share operations with `meta`."""
+        that discard the result: its nodes then share operations with `meta`.
+        `operations_validated` skips re-checking operation provenance that the
+        caller already validated in this same metadata (a project just read by
+        projectio.read_archive); structure, checkpoints and ancestry are still checked."""
         result = cls()
         if not meta:
             return result
@@ -274,7 +292,8 @@ class Journal:
             if node.get("kind") not in ("checkpoint", "stroke") or not isinstance(node.get("key"), str):
                 raise ValueError("Invalid native paint node")
             if node.get("operation") is not None:
-                validate_operation(node["operation"])
+                if not operations_validated:
+                    validate_operation(node["operation"])
             elif node["kind"] == "stroke":
                 raise ValueError("Native stroke has no operation")
             for channel, pixels in node.get("pixels", {}).items():

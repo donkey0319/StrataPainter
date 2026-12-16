@@ -15,6 +15,15 @@ class ViewMixin:
         self.renderer.render_pick(self.gm, self._vp, *self.view_size, tri_ids=tri_ids,
                                   displaced_sets=self.sets if self.shader_workflow["displacement_meters"] else None)
 
+    def _request_pick(self):
+        """Per-frame pick: drawn on first read, skipped while mesh, view and visibility are unchanged.
+        Displaced geometry follows the painted height, so it is never treated as unchanged."""
+        key = None
+        if not self.shader_workflow["displacement_meters"]:
+            key = (self.gm, self._vp.tobytes(), tuple(self.view_size),
+                   tuple((ts, ts.visible, ts.tri_ids.ctypes.data, len(ts.tri_ids)) for ts in self.sets))
+        self.renderer.request_pick(self._render_pick, key)
+
     def update_view(self, w, h):
         self.view_size = (max(int(w), 1), max(int(h), 1))
         cam = self.camera
@@ -22,7 +31,7 @@ class ViewMixin:
         if self.gm is not None:
             if self.shader_workflow["displacement_meters"]:
                 self.update()
-            self._render_pick()
+            self._request_pick()
 
     def pick(self, x, y):
         """(position, normal) under a viewport pixel (origin bottom-left), or None."""
@@ -86,7 +95,7 @@ class ViewMixin:
         target = self.ctx.fbo
         self.update()
         if self.shader_workflow["displacement_meters"]:
-            self._render_pick()
+            self._request_pick()
         target.use()
         if any(ts.tiles is not None for ts in self.sets if ts.visible):
             self.render_materials(rect)

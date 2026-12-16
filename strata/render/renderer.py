@@ -102,8 +102,12 @@ class Renderer:
         self.wire = g.program("wire", S.WIRE_VS, S.LINE_FS)
         self._wire = {}               # key -> (vao inner edges, n, vao outline edges, n)
         self._wire_hl = None          # (key, vbo, vao, n) hovered polygon-fill selection
-        self.pick_size = (0, 0)
-        self.pick_pos = self.pick_nrm = self.pick_uv = self.pick_fbo = None
+        self._pick_size = (0, 0)
+        self._pick_pos = self._pick_nrm = self._pick_uv = self._pick_fbo = None
+        self._pick_request = None     # (render callable, key): drawn on first read of the pick data
+        self._pick_key = None         # key of the view the pick buffer currently holds (None: unknown)
+        self._pick_generation = 0     # bumps on every pick render; keys the single-pixel read cache
+        self._pick_reads = {}
         circle = np.zeros((65, 3), np.float32)
         self.cursor_vbo = g.ctx.buffer(reserve=circle.nbytes * 2)
         self.cursor_vao = g.ctx.vertex_array(self.line, [(self.cursor_vbo, "3f", "in_pos")])
@@ -168,8 +172,55 @@ class Renderer:
         self.env_tex, self.env_path = t, path
 
     # -- picking ----------------------------------------------------------------
+    # The pick buffer is rendered lazily. `request_pick` records how to draw it for
+    # the current view; the draw happens only when something reads the buffer (a
+    # pixel read, or a painter sampling pick_pos/pick_uv), and not at all while the
+    # requested view equals the one already in the buffer. Orbiting therefore costs
+    # no pick draws, and an idle frame costs no draw and no GPU read-back.
+    def request_pick(self, render, key=None):
+        """Defer a pick render; `key` (comparable, or None for "always redraw") skips unchanged views."""
+        if key is not None and key == self._pick_key and self._pick_fbo is not None:
+            self._pick_request = None
+            return
+        self._pick_request = (render, key)
+
+    def flush_pick(self):
+        request, self._pick_request = self._pick_request, None
+        if request is not None:
+            request[0]()
+            self._pick_key = request[1]
+
+    def invalidate_pick(self):
+        self._pick_key = None
+        self._pick_reads.clear()
+
+    @property
+    def pick_size(self):
+        self.flush_pick()
+        return self._pick_size
+
+    @property
+    def pick_fbo(self):
+        self.flush_pick()
+        return self._pick_fbo
+
+    @property
+    def pick_pos(self):
+        self.flush_pick()
+        return self._pick_pos
+
+    @property
+    def pick_nrm(self):
+        self.flush_pick()
+        return self._pick_nrm
+
+    @property
+    def pick_uv(self):
+        self.flush_pick()
+        return self._pick_uv
+
     def _ensure_pick(self, w, h):
-        if self.pick_size == (w, h):
+        if self._pick_size == (w, h):
             return
         ctx = self.gpu.ctx
         staged = []
@@ -182,22 +233,27 @@ class Renderer:
             for target in reversed(staged):
                 target.release()
             raise
-        previous = (self.pick_fbo, self.pick_pos, self.pick_nrm, self.pick_uv, getattr(self, "_pick_depth", None))
-        self.pick_pos, self.pick_nrm, self.pick_uv, self._pick_depth, self.pick_fbo = staged
-        self.pick_size = (w, h)
+        previous = (self._pick_fbo, self._pick_pos, self._pick_nrm, self._pick_uv, getattr(self, "_pick_depth", None))
+        self._pick_pos, self._pick_nrm, self._pick_uv, self._pick_depth, self._pick_fbo = staged
+        self._pick_size = (w, h)
         for target in previous:
             if target is not None:
                 target.release()
 
     def render_pick(self, gm: GPUMesh, vp, w, h, tri_ids=None, displaced_sets=None):
+        """Draw the pick buffer now. Supersedes any deferred request."""
+        self._pick_request = None
+        self._pick_key = None
+        self._pick_generation += 1
+        self._pick_reads.clear()
         self._ensure_pick(w, h)
         ctx = self.gpu.ctx
-        self.pick_fbo.use()
+        self._pick_fbo.use()
         ctx.viewport = (0, 0, w, h)
         scissor = ctx.scissor
         ctx.scissor = None
         try:
-            self.pick_fbo.clear(0, 0, 0, 0, depth=1.0)
+            self._pick_fbo.clear(0, 0, 0, 0, depth=1.0)
             ctx.enable(moderngl.DEPTH_TEST)
             ctx.disable(moderngl.BLEND | moderngl.CULL_FACE)
             self.pick["u_vp"].write(glmat(vp))
@@ -242,11 +298,21 @@ class Renderer:
         if not (0 <= x < w and 0 <= y < h):
             return None
         xi, yi = int(x), int(y)
-        p = self._read_px(xi, yi, 0)
-        if p[3] < 0.5:
+        # The same pixel of an unchanged pick buffer is read once: an idle cursor
+        # costs no GPU round trip per frame.
+        cache = (self._pick_generation, xi, yi)
+        hit = self._pick_reads.get(cache, False)
+        if hit is False:
+            hit = None
+            p = self._read_px(xi, yi, 0)
+            if p[3] >= 0.5:
+                hit = (p, self._read_px(xi, yi, 1), self._read_px(xi, yi, 2))
+            if len(self._pick_reads) > 64:
+                self._pick_reads.clear()
+            self._pick_reads[cache] = hit
+        if hit is None:
             return None
-        n = self._read_px(xi, yi, 1)
-        u = self._read_px(xi, yi, 2)
+        p, n, u = hit
         return {"pos": p[:3].astype(float), "nrm": normalize(n[:3]), "uv": u[:2].astype(float),
                 "tri": int(round(u[2])), "part": int(round(u[3])), "px": (float(x), float(y))}
 

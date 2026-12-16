@@ -128,7 +128,7 @@ class Topology:
         pos = mesh.positions
         size = float(np.linalg.norm(pos.max(0) - pos.min(0))) or 1.0
         q = np.round(pos / (size * 1e-5)).astype(np.int64)
-        _, weld = np.unique(q, axis=0, return_inverse=True)
+        _, weld = _unique_rows(q, return_inverse=True)
         widx = weld.reshape(-1)[idx]
         self.welded = widx
         self.wpos = np.zeros((int(weld.max()) + 1 if weld.size else 0, 3))
@@ -234,6 +234,32 @@ def _components(idx: np.ndarray, n: int, edges=False) -> np.ndarray:
 
 # ----------------------------------------------------------------------------- helpers
 
+def _unique_rows(rows: np.ndarray, return_inverse=False, return_counts=False):
+    """np.unique(rows, axis=0) for small non-negative-offset integer rows, many times faster.
+
+    Each row is packed into one int64 whose order equals the rows' lexicographic
+    order, so the unique rows, inverse and counts are identical to NumPy's; rows
+    whose range does not fit fall back to np.unique(axis=0)."""
+    rows = np.asarray(rows, np.int64)
+    if rows.ndim != 2 or rows.shape[1] == 0 or rows.shape[0] == 0:
+        return np.unique(rows, axis=0, return_inverse=return_inverse, return_counts=return_counts)
+    lo = rows.min(0)
+    span = rows.max(0) - lo
+    bits = [max(int(v).bit_length(), 1) for v in span]
+    if sum(bits) > 63:
+        return np.unique(rows, axis=0, return_inverse=return_inverse, return_counts=return_counts)
+    key = np.zeros(len(rows), np.int64)
+    for column, width in enumerate(bits):
+        key = (key << width) | (rows[:, column] - lo[column])
+    result = np.unique(key, return_index=True, return_inverse=return_inverse, return_counts=return_counts)
+    out = [rows[result[1]]]
+    if return_inverse:
+        out.append(result[2])
+    if return_counts:
+        out.append(result[-1])
+    return out[0] if len(out) == 1 else tuple(out)
+
+
 def _normalize(v: np.ndarray) -> np.ndarray:
     n = np.linalg.norm(v, axis=-1, keepdims=True)
     return (v / np.maximum(n, 1e-12)).astype(np.float32)
@@ -281,7 +307,7 @@ def compute_curvature(pos, nrm, idx, smooth_iters: int = 2) -> np.ndarray:
     """
     size = float(np.linalg.norm(pos.max(0) - pos.min(0))) or 1.0
     q = np.round(pos / (size * 1e-5)).astype(np.int64)
-    _, weld, inv_count = np.unique(q, axis=0, return_inverse=True, return_counts=True)
+    _, weld, inv_count = _unique_rows(q, return_inverse=True, return_counts=True)
     weld = weld.reshape(-1)
     nw = int(weld.max()) + 1
     wpos = np.zeros((nw, 3)); wnrm = np.zeros((nw, 3))
@@ -293,7 +319,7 @@ def compute_curvature(pos, nrm, idx, smooth_iters: int = 2) -> np.ndarray:
     edges = np.concatenate([widx[:, [0, 1]], widx[:, [1, 2]], widx[:, [2, 0]]])
     edges = np.concatenate([edges, edges[:, ::-1]])
     edges = edges[edges[:, 0] != edges[:, 1]]
-    edges = np.unique(edges, axis=0)
+    edges = _unique_rows(edges)
     i, j = edges[:, 0], edges[:, 1]
     d = wpos[i] - wpos[j]
     l2 = np.maximum(np.sum(d * d, axis=1), 1e-12)

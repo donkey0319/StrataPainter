@@ -22,6 +22,9 @@ from ..project.journal import Journal
 from ..project import projectio
 from .common import SAVE_VERSION, TextureSet
 
+# Saved bake-cache array dtype per texture dtype (lossless, no conversion on reopen).
+BAKE_ARRAY_DTYPES = {"f1": np.uint8, "f2": np.float16, "f4": np.float32}
+
 
 class PersistenceMixin:
     # ------------------------------------------------------------------ save / load
@@ -114,7 +117,9 @@ class PersistenceMixin:
             for name, texture in ts.bakes.maps().items():
                 if texture is not None:
                     key = f"bake{si}_{name}"
-                    arrays[key] = self.gpu.read(texture)
+                    # Stored in the texture's own format: exact, and half (f2) or a
+                    # quarter (f1) of a float32 copy to read back, hash, deflate and reopen.
+                    arrays[key] = self.gpu.read_as(texture, BAKE_ARRAY_DTYPES[texture.dtype])
                     cache[name] = {"array": key, "dtype": texture.dtype}
             for record, digest in zip(cache.values(),
                                       projectio.archivecodec.sha256_many(arrays[r["array"]] for r in cache.values())):
@@ -240,7 +245,7 @@ class PersistenceMixin:
         stage.project_resources, stage.project_diagnostics = records, diagnostics
         stage._project_tempdir = temp
         try:
-            stage._restore_project(meta, original, data, progress)
+            stage._restore_project(meta, original, data, progress, journal_validated=True)
             scene = self.renderer.program_for(stage.color)
         except Exception:
             for layer in stage._loading_layers:
@@ -282,7 +287,8 @@ class PersistenceMixin:
         self.dirty = True
         self.mark_saved()
 
-    def _restore_project(self, meta, original, data, progress=None):
+    def _restore_project(self, meta, original, data, progress=None, journal_validated=False):
+        """journal_validated: read_archive already validated this metadata's journal operations."""
         from ..stack.userchannels import DEFAULT_WORKFLOW
         self.export_settings = copy.deepcopy(meta.get("export_settings", {}))
         self.user_channels = copy.deepcopy(meta.get("user_channels", {}))
@@ -296,7 +302,7 @@ class PersistenceMixin:
             self.last_replay.dabs,self.last_replay.skipped=self.import_state["dabs"],self.import_state["skipped"]
             self.last_replay.truncated=self.import_state["status"]!="complete"
         self.reimport_checkpoint = meta.get("mesh_extra", {}).get("reimport", {}).get("checkpoint")
-        self.journal = Journal.load(meta.get("journal"), data)
+        self.journal = Journal.load(meta.get("journal"), data, operations_validated=journal_validated)
         color = meta.get("color")
         self.color = ColorPipeline(color["settings"] if color else None)
         if color and color.get("config_id") != self.color.config_id:

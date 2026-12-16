@@ -11,7 +11,7 @@ import glfw
 import moderngl
 import numpy as np
 from imgui_bundle import imgui
-from imgui_bundle.python_backends.glfw_backend import GlfwRenderer
+from ..ui.imgui_backend import GlfwRenderer
 from ..engine import Engine
 from ..output import exporter as texture_exporter
 from ..stack.layers import GENERATORS
@@ -106,7 +106,7 @@ class App(ProjectActionsMixin, SubstanceAssetsMixin, LayerActionsMixin, ToolActi
                 scale = 1.0
         self.ui_scale = 1.0
         self._set_ui_scale(float(np.clip(scale, 0.75, 2.0)), save=False)
-        self.impl = GlfwRenderer(self.window)
+        self.impl = GlfwRenderer(self.window, self.ctx)
         # the Python GLFW backend ignores ImGui's cursor requests; _apply_cursor() does it instead,
         # so panel splitters, window edges and table columns show resize arrows
         imgui.get_io().backend_flags |= imgui.BackendFlags_.has_mouse_cursors

@@ -155,12 +155,25 @@ def project_checks(source, budget):
                                                            snapshot.blobs, 0))
         check(engine.finish_save(snapshot), "save is published")
         timed("reopen", lambda: engine.load(target))
-        _, before, _ = projectio.read_archive(source)
-        _, after, _ = projectio.read_archive(target)
+        before_meta, before, _ = projectio.read_archive(source)
+        after_meta, after, _ = projectio.read_archive(target)
         # Reopening re-normalizes mesh normals (see engine/persistence.py), which can
         # move them by one float32 step; every other array must be bit-identical.
         normals = before.pop("mesh_normals"), after.pop("mesh_normals")
         check(np.allclose(*normals, rtol=0, atol=2.5e-7), "mesh normals survive within one rounding step")
+        # Bake caches are saved in their texture's own dtype. An older float32 cache
+        # must come back as exactly the values its texture held after upload.
+        stored = {"f1": np.uint8, "f2": np.float16, "f4": np.float32}
+        dtypes_ok = True
+        for texture_set in after_meta["sets"]:
+            for info in texture_set.get("cache", {}).get("maps", {}).values():
+                key, dtype = info["array"], np.dtype(stored[info["dtype"]])
+                dtypes_ok &= after[key].dtype == dtype
+                if before[key].dtype != dtype:
+                    values = before[key]
+                    before[key] = ((np.clip(values, 0, 1) * 255 + 0.5).astype(dtype) if dtype == np.uint8
+                                   else values.astype(dtype))
+        check(dtypes_ok, "bake caches are saved in their texture dtype")
         check(same(before, after), "every other project array survives open and save unchanged")
         if budget:
             check(timings["open"] < budget and timings["reopen"] < budget, f"open within {budget}s")

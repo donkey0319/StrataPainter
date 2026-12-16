@@ -295,10 +295,12 @@ def _store(task):
     return zlib.crc32(source)
 
 
-def decode_npz(data, retain=True) -> dict:
+def decode_npz(data, retain=True, digests=None) -> dict:
     """Decode npz bytes into writable arrays, inflating members/chunks in parallel.
     With `retain`, compressed members are cached so saving them unchanged is free;
-    single-stream members over RETAIN_STREAM are left to be re-chunked on save."""
+    single-stream members over RETAIN_STREAM are left to be re-chunked on save.
+    `digests`, when a dict, receives {name: hex SHA-256 of the array's C-order bytes}
+    for every member hashed for that cache, so callers need not hash them again."""
     view = memoryview(data)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         infos = archive.infolist()
@@ -349,8 +351,12 @@ def decode_npz(data, retain=True) -> dict:
             for index, (packed, raw) in enumerate(pairs):
                 parts.append((bytes(view[src:src + packed]), crcs[first + index], raw))
                 src += packed
-        kept.append((buffer[:offset].tobytes(), memoryview(buffer[offset:]), parts))
-    for (header, body, parts), digest in zip(kept, pmap(lambda k: hashlib.sha256(k[1]).digest(), kept)):
+        # A Fortran-order member is returned as a C-order copy, whose bytes differ.
+        name = info.filename[:-4] if np.may_share_memory(arrays[info.filename[:-4]], buffer) else None
+        kept.append((buffer[:offset].tobytes(), memoryview(buffer[offset:]), parts, name))
+    for (header, body, parts, name), digest in zip(kept, pmap(lambda k: hashlib.sha256(k[1]).digest(), kept)):
+        if digests is not None and name is not None:
+            digests[name] = digest.hex()
         if parts is not None:
             _cache_put((header, digest), parts)
         elif _cache_get((header, digest)) is None:

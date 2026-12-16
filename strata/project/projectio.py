@@ -154,7 +154,8 @@ def bake_fingerprint(meta, arrays, texset):
     return h.hexdigest()
 
 
-def validate(meta, arrays):
+def validate(meta, arrays, digests=None):
+    """digests: optional {array name: hex SHA-256} already computed for these exact arrays."""
     if not isinstance(meta, dict) or not isinstance(meta.get("version", 1), int):
         raise ValueError("Invalid project metadata")
     version = meta.get("version", 1)
@@ -409,8 +410,11 @@ def validate(meta, arrays):
                 raise ValueError(f"Invalid baked map dimensions: {name}")
             if info.get("sha256"):
                 hashed.append((name, key, info["sha256"]))
-    digests = archivecodec.sha256_many(arrays[key] for _, key, _ in hashed)
-    for (name, _, expected), digest in zip(hashed, digests):
+    known = digests or {}
+    missing = [key for _, key, _ in hashed if key not in known]
+    known = dict(known, **dict(zip(missing, archivecodec.sha256_many(arrays[key] for key in missing))))
+    for (name, key, expected) in hashed:
+        digest = known[key]
         if digest != expected:
             raise ValueError(f"Baked map cache hash mismatch: {name}")
     for key, arr in arrays.items():
@@ -427,8 +431,9 @@ def read_archive(path):
         if len(names) != len(set(names)):
             raise ValueError("Duplicate archive members")
         meta = json.loads(archive.read("project.json"))
-        arrays = archivecodec.decode_npz(archive.read("data.npz"))
-        validate(meta, arrays)
+        digests = {}
+        arrays = archivecodec.decode_npz(archive.read("data.npz"), digests=digests)
+        validate(meta, arrays, digests)
         blobs = {}
         resource_ids = set()
         for resource in meta.get("resources", []):

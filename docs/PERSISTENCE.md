@@ -41,12 +41,17 @@ header and the SHA-256 of their bytes, so a save only compresses arrays that
 changed since the last save or open. Opening fills the cache from chunked members
 and from single-stream members up to 64 MiB; larger single streams are re-chunked
 in the background, and are cached only if their bytes did not change meanwhile.
-Validation hashes bake caches, checks finiteness and checks journal checkpoints in
+Validation reuses the SHA-256 digests decoding computed for that cache (each bake
+cache is hashed once per open), checks finiteness and checks journal checkpoints in
 parallel; a checkpoint whose bytes were already validated is not decoded again.
+Journal operation provenance is validated once per open: restoring the project
+reuses the archive reader's verdict (`Journal.load(operations_validated=True)`),
+while mesh reimport, which builds a new journal, still validates it.
 
-Timing scales with project data. A 2048² project with eight float32 bake maps and
-a painted layer (632 MB of arrays, a 42 MB file) opens in about 0.7 s and saves in
-about 0.8 s on a 16-thread desktop CPU. Check a real project with
+Timing scales with project data. A 2048² project with nine bake maps and a
+painted layer (about 350 MB of arrays) opens in about 0.8–1 s and saves in
+about 1.5 s on a 16-thread laptop CPU; the first open of a save made before
+bake caches used texture dtypes (602 MB, single-stream members) takes about 2 s. Check a real project with
 `python -m verification.archive --project P.strata --budget 1.0`; it never
 writes P.
 
@@ -97,6 +102,9 @@ undo step; undo restores the previous resource paths.
 ## Baked maps and provenance
 
 The archive stores baked-map pixels with shape, GPU storage type and SHA256 checks.
+Pixels are saved in the texture's own dtype (`uint8` for f1, `float16` for f2,
+`float32` for f4), so saving and reopening are exact with no conversion; older
+float32 caches still open (converted on upload as before) and resave in that dtype.
 The low-poly mesh normalization transform is preserved. Texture sets restore their
 own bake settings and maps independently, even when display names are duplicated.
 
