@@ -13,10 +13,11 @@ from .common import T_DTYPES
 from .passes import StackPassMixin
 from .content import ContentMixin
 from .masks import MaskMixin
+from .maskcache import MaskCacheMixin
 from .blending import BlendMixin
 
 
-class Compositor(StackPassMixin, ContentMixin, MaskMixin, BlendMixin):
+class Compositor(StackPassMixin, ContentMixin, MaskMixin, MaskCacheMixin, BlendMixin):
     def __init__(self, gpu: GPU, res: int, bakes: BakeSet, mesh: Mesh, resources: Resources | None = None):
         self.gpu, self.res, self.bakes, self.mesh = gpu, res, bakes, mesh
         self.resources = resources or Resources(gpu)
@@ -52,6 +53,8 @@ class Compositor(StackPassMixin, ContentMixin, MaskMixin, BlendMixin):
         self._cache = None                                # accumulator snapshot for partial re-composites
         self._cache_idx = None
         self._luts = {}
+        self._mask_cache = {}                             # see maskcache.py
+        self.clear_mask_cache()
         self.stats = {"layers": 0, "passes": 0}
         pipeline = self.pipeline
         class Programs:
@@ -184,5 +187,6 @@ class Compositor(StackPassMixin, ContentMixin, MaskMixin, BlendMixin):
         objs += list(self._luts.values())
         for texture, framebuffer in self._mask_anchor_storage.values():
             objs += [framebuffer, texture]
+        self.clear_mask_cache()
         for o in objs:
             o.release()

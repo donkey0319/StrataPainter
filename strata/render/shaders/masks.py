@@ -132,10 +132,18 @@ void main() {
     else if (u_kind == 15) {
         vec2 uv = fract(v_uv*u_fx_scale);
         v = 0.;
+        // A scratch adds nothing (smoothstep reaches exactly 1) unless |t| <= .5 and
+        // d < width, i.e. within half its length plus width plus its curve
+        // (<= .5*.25*.35*|length|) of its centre; rotation keeps that distance.
+        // Skipping scratches beyond it, with a rounding margin, leaves v unchanged.
+        // Non-positive widths keep the full evaluation (smoothstep edges collapse).
+        float reach = (.5*max(.001,u_fx_length)+u_fx_width+.04375*abs(u_fx_length))*1.01+1e-5;
+        bool cull = u_fx_width > 0.;
         for(int i=0;i<128;i++){
             if(float(i)>=round(u_fx_count)) break;
             vec2 id = vec2(i,1);
             vec2 q = uv-vec2(fxRand(id,1.),fxRand(id,2.));
+            if(cull && dot(q,q) > reach*reach) continue;
             float a = fxRand(id,3.)*3.14159;
             q = mat2(cos(a),sin(a),-sin(a),cos(a))*q;
             float t = q.x/max(.001,u_fx_length);

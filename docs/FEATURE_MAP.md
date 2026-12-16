@@ -10,7 +10,7 @@ when the row says GPU/UI evidence). Check scripts live in the local, ignored
 | Feature | Start here (`strata/`) | Doc | Focused check | Evidence to show |
 | --- | --- | --- | --- | --- |
 | Paint / erase / smudge / clone, brush settings, tablet pressure | `paint/painter/`, `paint/alphas.py`, `paint/tablet.py`, `ui/brushpreview.py` | [BRUSHES.md](BRUSHES.md) | `tests/brush_check.py` | Stroke screenshot; known low-flow baseline unchanged |
-| Layers, folders, masks, generators, effects, anchors | `stack/layers.py`, `stack/compositor/`, `stack/graphs.py`, `ui/effects.py` | [EFFECTS.md](EFFECTS.md) | `tests/effects_check.py` | Layer-stack screenshot; undo/redo of the edit |
+| Layers, folders, masks, generators, effects, anchors | `stack/layers.py`, `stack/compositor/`, `stack/graphs.py`, `ui/effects.py` | [EFFECTS.md](EFFECTS.md) | `tests/effects_check.py`, `python -m verification.compositor` | Layer-stack screenshot; undo/redo of the edit |
 | Fill layers and fill materials, projection mapping | `material/materials.py`, `material/presets.py`, `material/library.py`, `ui/material.py` | [FILL_MATERIALS.md](FILL_MATERIALS.md) | `tests/material_check.py` | Viewport screenshot at two projection settings |
 | Baking mesh maps (AO, curvature, normal, position) | `bake/baker.py`, `bake/bakecontrol.py`, `geometry/meshmap.py`, `ui/bake.py` | [BAKE_DISPLAY_LIBRARY.md](BAKE_DISPLAY_LIBRARY.md), [ADVANCED_BAKING.md](ADVANCED_BAKING.md) | `tests/bake_controls_check.py`, `tests/advanced_bake_check.py`, `tests/bake_ui_check.py` | Baked-map channel screenshots |
 | 2D UV view painting | `ui/uvview.py`, `paint/viewinput.py`, `paint/painter/` | [UV_PAINTING.md](UV_PAINTING.md) | `tests/uv_check.py` | 3D+2D split screenshot showing the same stroke |

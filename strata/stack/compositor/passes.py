@@ -27,6 +27,7 @@ class StackPassMixin:
         previous, self._final_state = getattr(self, "_final_state", None), None
         self.stats = {"layers": 0, "passes": 0}
         self.anchors.clear()
+        self._prune_mask_cache(layers)
         self.anchor_diagnostics = bind_anchor_references(layers)
         # Mask previews run after the whole composite. They must retain the same
         # dependency boundary as the layer's original mask evaluation, rather than
@@ -76,17 +77,19 @@ class StackPassMixin:
                 self._evaluate_user_channels(layers)
             return
         if resume_from is not None and self._cache is not None and self._cache_idx == resume_from \
-                and resume_from <= len(layers):
+                and resume_from <= len(layers) and previous == state:
             self._copy_set(self._cache[0], self.acc_fbo[self.cur])
             start, resumed = resume_from, True
         else:
             self._clear_acc(self.cur)
             self._cache_idx = None
         for i in range(start, len(layers)):
-            if cache_at is not None and i == cache_at and not resumed:
+            # A resumed run already holds the snapshot at `start`; a later cache_at
+            # moves the snapshot up (its contents were copied to the accumulator).
+            if cache_at is not None and i == cache_at and not (resumed and i == start):
                 self._snapshot_cache(i)
             self._item(layers[i], 0)
-        if cache_at is not None and cache_at >= len(layers) and not resumed:
+        if cache_at is not None and cache_at >= len(layers) and not (resumed and cache_at == start):
             self._snapshot_cache(cache_at)
         self._finish(normal_strength)
         self._final_state = state
@@ -210,6 +213,7 @@ class StackPassMixin:
     def invalidate_cache(self):
         self._cache_idx = None
         self.anchors.clear()
+        self.clear_mask_cache()
 
     def _finish(self, normal_strength):
         # All layers are evaluated, so the other accumulator set is free until the

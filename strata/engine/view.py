@@ -73,7 +73,11 @@ class ViewMixin:
             root = self._root_index(self.layer, ts) if (ts is self.ts and self.layer is not None) else None
             started = time.perf_counter()
             if ts.dirty:
-                ts.comp.composite(ts.layers, self.normal_strength, cache_at=root)
+                # Resume from the snapshot of the unchanged layers below the edit.
+                cached = ts.comp._cache_idx
+                resume = (cached if ts.dirty_from and cached is not None and cached <= ts.dirty_from
+                          and ts.tiles is None else None)
+                ts.comp.composite(ts.layers, self.normal_strength, resume_from=resume, cache_at=root)
             elif ts.paint_dirty:
                 k = self._root_index(self._stroke_layer, ts) if self._stroke_layer is not None else root
                 same_size = region is not None and tuple(stroke.buffers[0].size) == (ts.comp.res, ts.comp.res)

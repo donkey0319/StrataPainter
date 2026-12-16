@@ -45,12 +45,23 @@ class EditMixin:
     def _invalidate_properties(self, targets, owners=None):
         owners = self._property_owners(targets) if owners is None else owners
         for ts in self.sets:
-            if (any(target is self or target is ts or target is ts.bake_settings for target in targets) or
-                    any(layer is owner for layer in self._walk(ts.layers) for owner in owners)):
+            if any(target is self or target is ts or target is ts.bake_settings for target in targets):
                 ts.dirty = True
                 ts.paint_dirty = False
                 if ts.comp is not None:
                     ts.comp.invalidate_cache()
+                continue
+            # Only the owners' top-level stacks changed: everything below the lowest
+            # one composites exactly as before, so its accumulator snapshot stays valid.
+            # (Anchors, which read lower layers, disable resuming inside composite().)
+            roots = [i for i, top in enumerate(ts.layers)
+                     if any(layer is owner for layer in top.walk() for owner in owners)]
+            if roots:
+                if ts.paint_dirty:
+                    ts.dirty = True       # the pending stroke's root is not tracked here
+                else:
+                    ts.mark_dirty_from(roots[0])
+                ts.paint_dirty = False
 
     def begin_edit(self, targets=None, label="Edit"):
         """Begin a continuous metadata edit. Commit once or cancel without history."""

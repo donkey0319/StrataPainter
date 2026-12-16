@@ -36,6 +36,26 @@ class TextureSet:
         self.pid = uuid.uuid4().hex
         self.tiles = None             # optional material-owned multi-tile raster state
 
+    # `dirty = True` means the whole stack must be recomposited. mark_dirty_from(i)
+    # records that only top-level layers i and above changed, so Engine.update may
+    # resume from the compositor's accumulator snapshot taken at or below i.
+    @property
+    def dirty(self) -> bool:
+        return self._dirty
+
+    @dirty.setter
+    def dirty(self, value) -> None:
+        self._dirty = bool(value)
+        self.dirty_from = 0 if self._dirty else None
+
+    def mark_dirty_from(self, index: int) -> None:
+        if index < 0:
+            self.dirty = True
+        elif self._dirty:
+            self.dirty_from = min(self.dirty_from if self.dirty_from is not None else 0, index)
+        else:
+            self._dirty, self.dirty_from = True, index
+
     @property
     def tile_addresses(self):
         from ..udim.tiles import TileAddress

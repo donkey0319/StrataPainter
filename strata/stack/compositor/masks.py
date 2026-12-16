@@ -14,6 +14,17 @@ class MaskMixin:
         self._set_mesh_uniforms()
         if not lay.has_mask_stack() and shape is None:
             return None
+        key = self._mask_cache_key(lay) if shape is None else None
+        if key is not None:
+            cached = self._cached_mask(lay, key)
+            if cached is not None:
+                return cached
+        result = self._evaluate_mask(lay, shape)
+        if key is not None:
+            self._store_mask(lay, key, result)
+        return result
+
+    def _evaluate_mask(self, lay: Layer, shape=None):
         if shape is not None and not lay.mask_enabled:
             self.gpu.fill(self.masks[0],(1.,1.,1.,1.))
             m=self._mask_pass(0,11,{"u_map":(1,shape)},lambda p:None)
