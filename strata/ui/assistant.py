@@ -237,7 +237,9 @@ class Conversation:
         if prompt is None:
             self.prompt = ""
         self.items, self.status = {}, "Working..."
-        self.run = AgentRun(self.provider, self.paths[self.provider], self.model.strip(), text,
+        snapshot = self.tools.snapshot() if self.app.engine.sets else ""
+        message = text + ("\n\n[Strata project] " + snapshot if snapshot else "")
+        self.run = AgentRun(self.provider, self.paths[self.provider], self.model.strip(), message,
                             self.connection(), self.sessions.get(self.provider),
                             self.workspace_dir / self.document / self.provider.replace(" ", "-"))
 

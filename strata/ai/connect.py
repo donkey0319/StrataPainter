@@ -9,7 +9,7 @@ import tempfile
 
 from ..core.system import console_python, hidden_process_options, is_native_executable
 from .providers import find_agent
-from .tools import specifications
+from .tools import published
 
 
 def write_private(path, data):
@@ -31,7 +31,7 @@ def register(provider, executable, directory):
     if not cli or not is_native_executable(cli):
         raise RuntimeError(f"Install {provider}'s native CLI or choose its executable under Settings.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    write_private(directory / "tools.json", {"tools": specifications()})
+    write_private(directory / "tools.json", {"tools": published()})
     command = str(console_python())
     args = ["-I", str(Path(__file__).resolve().with_name("mcp.py")), "--live", str(directory)]
     # Registrations made before the adapter moved to strata/ai/mcp.py are ours: replace them.

@@ -8,23 +8,18 @@ from pathlib import Path
 from ..output.extensions import builtins, _layer
 
 
-GUIDE = """You operate Strata Painter, a native layered PBR texture painter.
-Use only the strata MCP tools for project operations. Never use shell commands,
-file editing, or Python to change the application. Start each user request by
-inspecting the live project. Read the guide/catalog before using unfamiliar tools.
-Use persistent IDs, not guessed layer names or stale selection. User edits can
-occur between calls: inspect again when targets change. Color is RGB [0,1]; rough
-and metal are [0,1]. Prefer editable fill layers, native materials and masks.
-Only claim an action succeeded after its tool result. Capture the viewport to
-check visual edits. To paint something where the user sees it (a face, a mark on
-the side facing the camera), use strata_brush_view_path with [x,y] points read
-from the latest strata_viewport image (0..1, origin top-left) on a paint layer;
-UV paths do not tell you which UV area is visible. Tool images may be sent to the
-user's selected AI provider.
-Saving/exporting requires the user to enable file output in the panel. Do not
-overwrite source assets. Undo is native per operation, NOT atomic per request;
-Stop prevents queued operations but does not undo completed edits. Ask the user
-when the desired target or a destructive replacement is ambiguous.
+GUIDE = """You operate Strata Painter, a layered PBR texture painter, only through the strata
+tools (no shell, files or Python). Keep replies short. Inspect once per request and again
+only if targets may have changed (the user can edit between calls). Use persistent IDs.
+Tool schemas are enough for normal work; call strata_guide only when one is unclear
+(catalog lists effect parameters; doc topics are long). A user message may end with
+a [Strata project] snapshot taken when it was sent: use it instead of a first inspect.
+Color/normal/emissive are RGB [0,1]; rough, metal, opacity [0,1]. Prefer editable fill
+layers, smart materials and masks. Check visual edits with one strata_viewport. To paint
+what the user sees, use strata_brush_view_path with points from the latest viewport image.
+Claim success only after a tool result. Undo is per operation, not per request. Saving or
+exporting needs file output enabled by the user; never overwrite source assets. Ask when
+the target or a destructive change is ambiguous. Images may go to the AI provider.
 """
 
 DOCS = {name: name + ".md" for name in (
@@ -43,11 +38,13 @@ BOOL = {"type": "boolean"}
 PID = {"type": "string", "description": "Persistent layer ID from strata_inspect; omitted uses selection."}
 UNIT = {"type": "number", "minimum": 0, "maximum": 1}
 RGB = {"type": "array", "items": UNIT, "minItems": 3, "maxItems": 3}
-FLAGS = {"type": "array", "items": BOOL, "minItems": 7, "maxItems": 7}
+FLAGS = {"type": "array", "items": BOOL, "minItems": 7, "maxItems": 7,
+         "description": "Channels: color, rough, metal, height, normal, emissive, opacity."}
 VALUES = schema({"name": STRING, "visible": BOOL, "opacity": UNIT,
                  "color": RGB, "rough": UNIT, "metal": UNIT, "height": NUMBER,
                  "normal": RGB, "emissive": RGB, "opac": UNIT, "enabled": FLAGS,
-                 "blend": {"type": "integer", "minimum": 0, "maximum": 31},
+                 "blend": {"type": "integer", "minimum": 0, "maximum": 31, "description":
+                           "0 normal, 1 multiply, 2 screen, 3 overlay, 4 add, 5 replace, 8 subtract, 20 soft light"},
                  "variation": UNIT, "bump": UNIT,
                  "var_scale": {"type": "number", "minimum": .001, "maximum": 10000}, "seed": NUMBER})
 BRUSH = schema({**{key: VALUES["properties"][key] for key in
@@ -59,13 +56,13 @@ BRUSH = schema({**{key: VALUES["properties"][key] for key in
                 "spacing": {"type": "number", "minimum": .01, "maximum": 2},
                 "mode": {"type": "integer", "enum": [0, 1]},
                 "target": {"type": "integer", "enum": [0, 1]}, "mask_value": UNIT})
-CAPTURE_WIDTH = 768
+CAPTURE_WIDTH = 512  # image tokens grow with pixels; 512 keeps picks precise enough
 
 
 def capture_size(view_size):
     """Pixel size of strata_viewport images; strata_brush_view_path picks at the same size."""
     w, h = view_size
-    return CAPTURE_WIDTH, max(128, min(768, round(CAPTURE_WIDTH * h / max(w, 1))))
+    return CAPTURE_WIDTH, max(128, min(CAPTURE_WIDTH, round(CAPTURE_WIDTH * h / max(w, 1))))
 
 
 SUPPORTED_EFFECTS = ["fill", "generator", "levels", "invert", "blur", "threshold", "hsl", "brightness_contrast"]
@@ -102,6 +99,7 @@ def effect_schema(kind):
 
 def specifications():
     """Real JSON schemas, shared by embedded adapters and external MCP clients."""
+    from ..material.presets import SMART_MATERIALS
     definitions = [
         ("inspect", "Read live texture sets, layers, persistent IDs and material values.", schema()),
         ("guide", "Read Strata operating instructions, documentation or the preset/effect catalog.",
@@ -109,18 +107,18 @@ def specifications():
         ("viewport", "Render the current camera's 3D view as a fresh PNG for visual feedback.", schema()),
         ("layer_add", "Add/select an undoable paint, fill or group layer.", schema({
             "kind": {"type": "string", "enum": ["paint", "fill", "group"]}, "name": STRING})),
-        ("layer_configure", "Edit native layer properties. Consult ENGINE_API and inspect first.",
+        ("layer_configure", "Edit native layer properties (undoable).",
          schema({"pid": PID, "values": VALUES}, ["values"])),
         ("layer_select", "Select a layer and its owning texture set by persistent ID.", schema({"pid": PID}, ["pid"])),
         ("material_select", "Select a texture set using its persistent ID.", schema({"pid": STRING}, ["pid"])),
-        ("smart_material", "Add a built-in smart material as an editable group. Names from guide/catalog.",
-         schema({"name": STRING}, ["name"])),
+        ("smart_material", "Add a built-in smart material as an editable group.",
+         schema({"name": {"type": "string", "enum": list(SMART_MATERIALS)}}, ["name"])),
         ("mask_add", "Add a native mask to a layer; value is initial coverage [0,1].",
          schema({"pid": PID, "value": {"type": "number", "minimum": 0, "maximum": 1}})),
-        ("effect_add", "Add a native effect. Read EFFECTS and guide/catalog for kinds and parameters.",
+        ("effect_add", "Add a native effect. Parameters per kind: guide topic catalog.",
          schema({"pid": PID, "kind": {"type": "string", "enum": SUPPORTED_EFFECTS},
                  "mask": BOOL, "params": {"type": "object"}}, ["kind"])),
-        ("brush_uv_path", "Paint an undoable deterministic path of UV [u,v] samples; read UV_PAINTING first.",
+        ("brush_uv_path", "Paint an undoable path of UV [u,v] samples (UV layout, not what is visible).",
          schema({"points": {"type": "array", "minItems": 1, "maxItems": 100000,
                             "items": {"type": "array", "items": NUMBER, "minItems": 2, "maxItems": 2}},
                  "brush": BRUSH, "seed": {"type": "integer"}}, ["points"])),
@@ -142,6 +140,25 @@ def specifications():
                              "destructiveHint": name in ("undo", "redo", "project_save", "textures_export"),
                              "openWorldHint": name in ("project_save", "textures_export")}}
             for name, desc, spec in definitions]
+
+
+BRUSH_SUMMARY = {"type": "object", "description": "Optional overrides: color/normal/emissive RGB, rough, metal, "
+                 "height, opac, enabled[7], size_px 1-2048, size_uv, flow, hardness, stroke_opacity, spacing, "
+                 "mode (0 paint, 1 erase), target (0 layer, 1 mask), mask_value. Checked strictly."}
+
+
+def published():
+    """Schemas sent to agents on every request: the strict ones minus bulk the server checks anyway."""
+    def strip(value):
+        if isinstance(value, dict):
+            return {k: strip(v) for k, v in value.items()
+                    if k not in ("additionalProperties", "annotations") and not (k == "required" and not v)}
+        return [strip(v) for v in value] if isinstance(value, list) else value
+    tools = strip(specifications())
+    for tool in tools:
+        if "brush" in tool["inputSchema"].get("properties", {}):
+            tool["inputSchema"]["properties"]["brush"] = BRUSH_SUMMARY
+    return tools
 
 
 def validate(value, spec, path="arguments"):
@@ -209,13 +226,13 @@ class StrataTools:
             if a["name"] not in SMART_MATERIALS:
                 raise ValueError("Unknown smart material; read guide/catalog")
             e.add_smart_material(a["name"], as_group=True)
-            return self.inspect()
+            return self.summary()
         if name == "strata_material_select":
             index = next((i for i, ts in enumerate(e.sets) if ts.pid == a["pid"]), None)
             if index is None:
                 raise ValueError("Unknown texture set ID")
             e.set_active(index)
-            return self.inspect()
+            return self.summary()
         if name == "strata_mask_add":
             layer = _layer(e, a.get("pid"))
             if layer.has_mask:
@@ -229,7 +246,7 @@ class StrataTools:
             return {"pid": effect.pid, "kind": effect.kind}
         if name in ("strata_undo", "strata_redo"):
             getattr(e, name.removeprefix("strata_"))()
-            return self.inspect()
+            return self.summary()
         if name == "strata_layer_configure":
             allowed = {"name", "visible", "opacity", "color", "rough", "metal", "height", "normal",
                        "emissive", "opac", "enabled", "blend", "variation", "bump", "var_scale", "seed"}
@@ -255,15 +272,43 @@ class StrataTools:
             self.on_save(result)
         return result
 
-    def inspect(self):
+    def snapshot(self, limit=6000):
+        """Compact inspect result to send with a user message, saving the agent a round trip."""
+        try:
+            text = json.dumps(self.inspect(), separators=(",", ":"), allow_nan=False)
+        except (AttributeError, TypeError, ValueError):
+            return ""  # optional: without it the agent inspects on its own
+        return text if len(text) <= limit else ""
+
+    def summary(self):
+        """Small result for edits; the agent calls strata_inspect when it needs the stack."""
         e = self.engine
+        return {"active_set": e.ts.pid if e.sets else None,
+                "selected_layer": e.layer.pid if e.sets and e.layer else None}
+
+    def inspect(self):
+        # Every byte here is re-sent to the model on each later request: omit defaults.
+        e = self.engine
+        def short(value):
+            if isinstance(value, float):
+                return round(value, 3)
+            if isinstance(value, (list, tuple)):
+                return [short(v) for v in value]
+            return value
         def layer_info(layer):
-            info = {k: getattr(layer, k) for k in ("pid", "name", "kind", "visible", "opacity",
-                                                   "color", "rough", "metal", "height")}
-            info.update(mask=layer.has_mask,
-                        effects=[{"pid": f.pid, "kind": f.kind} for f in layer.effects],
-                        mask_effects=[{"pid": f.pid, "kind": f.kind} for f in layer.mask_effects],
-                        children=[layer_info(c) for c in layer.children])
+            info = {k: short(getattr(layer, k)) for k in ("pid", "name", "kind")}
+            for key, default in (("visible", True), ("opacity", 1.0), ("color", None), ("rough", None),
+                                 ("metal", None), ("height", None)):
+                value = short(getattr(layer, key))
+                if value != default:
+                    info[key] = value
+            if layer.has_mask:
+                info["mask"] = True
+            for key in ("effects", "mask_effects"):
+                if getattr(layer, key):
+                    info[key] = [{"pid": f.pid, "kind": f.kind} for f in getattr(layer, key)]
+            if layer.children:
+                info["children"] = [layer_info(c) for c in layer.children]
             return info
         return {"active_set": e.ts.pid if e.sets else None,
                 "selected_layer": e.layer.pid if e.sets and e.layer else None,
@@ -277,11 +322,17 @@ class StrataTools:
             return {"instructions": GUIDE, "topics": ["catalog", *DOCS]}
         if topic == "catalog":
             from ..material.presets import SMART_MATERIALS, MATERIALS
-            from ..stack.layers import GENERATORS, MASK_EFFECTS, CONTENT_EFFECTS, EFFECT_DEFAULTS
+            from ..stack.layers import GENERATORS, MASK_EFFECTS, CONTENT_EFFECTS, EFFECT_DEFAULTS, MaskGen
+            def short(value):
+                return round(value, 3) if isinstance(value, float) else value
             return {"smart_materials": list(SMART_MATERIALS), "materials": list(MATERIALS),
                     "generators": dict(enumerate(GENERATORS)), "mask_effects": list(MASK_EFFECTS),
-                    "content_effects": list(CONTENT_EFFECTS), "effect_defaults": EFFECT_DEFAULTS,
-                    "agent_effect_schemas": {kind: effect_schema(kind) for kind in SUPPORTED_EFFECTS}}
+                    "content_effects": list(CONTENT_EFFECTS),
+                    # Defaults per kind; strata_effect_add accepts these keys as params.
+                    "agent_effect_params": {kind: {key: short(value) for key, value in
+                                                   (vars(MaskGen()) if kind == "generator" else EFFECT_DEFAULTS[kind]).items()
+                                                   if value is not None}
+                                            for kind in SUPPORTED_EFFECTS}}
         if topic not in DOCS:
             raise ValueError("Unknown documentation topic")
         return {"topic": topic, "text": (Path(__file__).resolve().parents[2] / "docs" / DOCS[topic]).read_text(encoding="utf-8")}

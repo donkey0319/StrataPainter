@@ -8,7 +8,7 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .tools import specifications
+from .tools import published
 
 
 class Request:
@@ -99,7 +99,7 @@ class Bridge:
         if not isinstance(params, dict):
             raise ValueError("Expected parameters object")
         if method == "tools/list":
-            return {"tools": specifications()}
+            return {"tools": published()}
         if method == "tools/call":
             name = params.get("name")
             result = self.tools.call(name, params.get("arguments", {}))

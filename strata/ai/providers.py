@@ -6,10 +6,12 @@ from contextlib import nullcontext
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import tomllib
 
 from ..core.system import (application_dirs, executable_name, hidden_process_options, is_native_executable,
                            process_group_options, store_package_dir, terminate_tree, user_bin_dirs)
@@ -60,6 +62,19 @@ def elicitation_reply(params):
             options = [str(o) for o in field["enum"]]
             content[key] = next((o for o in options if o.lower() in ("approve", "accept", "allow", "yes")), options[0])
     return {"action": "accept", "content": content}
+
+
+def codex_user_extras(home=None):
+    """User-configured Codex MCP servers (other than strata) and plugins, to disable per run."""
+    path = Path(home or os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
+    try:
+        config = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    # Codex splits -c keys on dots and does not unquote, so only plain names can be addressed.
+    plain = re.compile(r"[A-Za-z0-9_@-]+")
+    return {table: [name for name in config.get(table, {}) if name != "strata" and plain.fullmatch(name)]
+            for table in ("mcp_servers", "plugins") if isinstance(config.get(table), dict)}
 
 
 class AgentRun:
@@ -148,14 +163,23 @@ class AgentRun:
         args = [executable, "app-server"]
         for key, value in config.items():
             args += ["-c", "mcp_servers.strata." + key + "=" + json.dumps(value)]
+        # Every tool, plugin and instruction the user configured for Codex is re-sent
+        # with each model request. This chat only needs the strata server.
+        args += ["-c", 'web_search="disabled"', "-c", "features.apps=false"]
+        for table, names in codex_user_extras().items():
+            args += [arg for name in names for arg in ("-c", f"{table}.{name}.enabled=false")]
         return args
 
     def claude_command(self, executable):
+        # --system-prompt replaces Claude Code's coding prompt; with no user settings and
+        # no skills/commands the user's plugins, hooks and skill list stay out of every request.
+        # The login is unaffected (unlike --bare, which ignores OAuth).
         args = [executable, "-p", "--verbose", "--output-format", "stream-json",
                 "--include-partial-messages", "--strict-mcp-config", "--mcp-config",
                 json.dumps({"mcpServers": {"strata": self.mcp_config()}}),
                 "--tools", "", "--allowedTools", "mcp__strata__*",
-                "--append-system-prompt", GUIDE]
+                "--setting-sources", "project,local", "--disable-slash-commands",
+                "--system-prompt", GUIDE]
         if self.session:
             args += ["--resume", self.session]
         if self.model:
@@ -208,8 +232,9 @@ class AgentRun:
             elif ident == 2:
                 if not event.get("result", {}).get("account"):
                     raise RuntimeError("Sign in to Codex first using AI Assistant > Settings.")
+                # baseInstructions replaces Codex's long coding instructions.
                 params = {"cwd": cwd, "approvalPolicy": "on-request", "sandbox": "read-only",
-                          "developerInstructions": GUIDE}
+                          "baseInstructions": GUIDE}
                 if self.model:
                     params["model"] = self.model
                 if self.session:

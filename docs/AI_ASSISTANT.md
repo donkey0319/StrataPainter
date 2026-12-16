@@ -188,6 +188,25 @@ stream-JSON interface and a Strata-only MCP configuration, with built-in tools
 disabled. Codex runs in a dedicated project workspace with a read-only
 sandbox and Strata operating instructions; existing global/managed Codex policy
 still applies. This adapter is not a general sandbox for every provider tool.
+
+### Token budget
+
+Each model request re-sends the system prompt, every tool schema and the turn so
+far, so the embedded chat keeps all three small. Strata's short `GUIDE` replaces
+the CLI's own coding instructions (Claude `--system-prompt`, Codex
+`baseInstructions`). Claude also runs with `--setting-sources project,local` and
+`--disable-slash-commands`, so the user's plugins, hooks and skill list are not
+sent; the CLI login still works (`--bare` would drop OAuth). Codex disables web
+search, apps, and the user's other MCP servers and plugins from
+`~/.codex/config.toml` for the run (names containing dots cannot be addressed and stay on).
+Agents receive `published()` schemas: the brush object is summarized and
+`additionalProperties` dropped, while the server still validates the strict
+`specifications()`. Smart-material names are an enum, so no catalog call is needed.
+Tool descriptions never send the agent to long docs. `strata_inspect` omits
+default values; edits return only `{active_set, selected_layer}`. Each message
+carries a compact `[Strata project]` snapshot (up to 6,000 chars; omitted when larger)
+so the agent can skip its first inspect; chat history stores only the typed text.
+Viewport images are 512 px wide. `python -m verification.agent_budget` guards these limits.
 Codex user-input/tool-permission questions appear in the panel. Codex's MCP
 tool-call approvals (`mcpServer/elicitation/request`) are accepted only for the
 `strata` server's form requests, since the bridge enforces Strata's own limits;
@@ -224,7 +243,7 @@ Tool metadata distinguishes read-only operations from edits and file output.
 Layer edits use persistent IDs and native property validation/undo. The initial
 interface exposes bounded material properties and a subset of brush/effect
 parameters. `strata_guide(topic="catalog")` returns available presets and the
-agent-supported effect parameter schemas. The broader engine documentation may
+default parameters of each agent-supported effect. The broader engine documentation may
 describe operations that have not yet been exposed as agent tools.
 
 File output starts disabled when opening or switching projects. Enable **Settings > Allow saving
